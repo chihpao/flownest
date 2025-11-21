@@ -1,5 +1,4 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node'
-import { InferenceClient, type InferenceProviderOrPolicy } from '@huggingface/inference'
 import { tify } from 'chinese-conv/dist'
 
 const TOKEN = process.env.HUGGINGFACE_API_KEY
@@ -7,23 +6,14 @@ const TOKEN = process.env.HUGGINGFACE_API_KEY
   || process.env.HF_API_TOKEN
   || process.env.HF_TOKEN
 
+const HF_CHAT_ENDPOINT = process.env.HF_CHAT_ENDPOINT || 'https://router.huggingface.co/v1/chat/completions'
 const TEXT_MODEL = process.env.HF_TEXT_MODEL_ID || 'zai-org/GLM-4.6'
-const TEXT_PROVIDER = ((process.env.HF_TEXT_PROVIDER ?? 'novita') as InferenceProviderOrPolicy)
 const TRANSLATE_MODEL = process.env.HF_TRANSLATE_MODEL_ID || 'Helsinki-NLP/opus-mt-en-zh'
 const MAX_PROMPT_LENGTH = Number(process.env.HF_PROMPT_LIMIT || 320)
 const DEFAULT_LOCALE = 'zh'
 const DEFAULT_FALLBACK = 'You have what it takes to grow through this moment.'
 const SYSTEM_PROMPT = process.env.HF_TEXT_SYSTEM_PROMPT ||
   'You are a compassionate bilingual coach called FlowNest. Keep replies to one or two sentences, warm, concrete, and action-oriented. Avoid questions and emoji.'
-
-let cachedClient: InferenceClient | null = null
-
-function getClient(): InferenceClient {
-  if (!cachedClient) {
-    cachedClient = new InferenceClient(ensureToken())
-  }
-  return cachedClient
-}
 
 interface SessionIntentSnapshot {
   id?: string
@@ -174,6 +164,8 @@ function ensureToken(): string {
   return TOKEN
 }
 
+const HF_INFERENCE_BASE = process.env.HF_INFERENCE_BASE || 'https://router.huggingface.co'
+
 async function callHuggingFace(
   modelId: string,
   payload: Record<string, unknown>,
@@ -183,7 +175,7 @@ async function callHuggingFace(
   const controller = new AbortController()
   const timeout = setTimeout(() => controller.abort(), timeoutMs)
   try {
-    const response = await fetch(`https://api-inference.huggingface.co/models/${modelId}`, {
+    const response = await fetch(`${HF_INFERENCE_BASE}/hf-inference/models/${modelId}`, {
       method: 'POST',
       headers: {
         Authorization: `Bearer ${ensureToken()}`,
@@ -319,7 +311,6 @@ function buildEncouragementPrompt(session: SessionSummary): string {
 }
 
 async function generateAffirmation(prompt: string): Promise<{ english: string; raw: string }> {
-  const client = getClient()
   const messages = [
     { role: 'system', content: SYSTEM_PROMPT },
     {
@@ -328,15 +319,36 @@ async function generateAffirmation(prompt: string): Promise<{ english: string; r
     }
   ]
 
-  const completion = await client.chatCompletion({
-    provider: TEXT_PROVIDER,
-    model: TEXT_MODEL,
-    messages,
-    temperature: 0.8,
-    top_p: 0.92,
-    max_tokens: 180
+  const response = await fetch(HF_CHAT_ENDPOINT, {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${ensureToken()}`,
+      'Content-Type': 'application/json'
+    },
+    body: JSON.stringify({
+      model: TEXT_MODEL,
+      messages,
+      temperature: 0.8,
+      top_p: 0.92,
+      max_tokens: 180
+    })
   })
 
+  if (!response.ok) {
+    const err = new Error(`Hugging Face chat failed (${response.status})`)
+    ;(err as any).status = response.status
+    try {
+      const payload = await response.json()
+      if (payload?.error) {
+        err.message = `${err.message}: ${payload.error}`
+      }
+    } catch {
+      // ignore
+    }
+    throw err
+  }
+
+  const completion = await response.json()
   const choice = completion?.choices?.find((c: any) => c.finish_reason === 'stop') ?? completion?.choices?.[0]
   const { text, raw } = extractMessageContent(choice?.message)
   const trimmed = text.trim()
@@ -349,20 +361,29 @@ async function generateAffirmation(prompt: string): Promise<{ english: string; r
 
 async function translateToChinese(text: string): Promise<string> {
   if (!text) return ''
-  const data = await callHuggingFace(TRANSLATE_MODEL, {
-    inputs: text,
-    parameters: {
-      max_length: 120
-    }
-  })
-  const output = Array.isArray(data) && data[0]?.translation_text
-    ? String(data[0].translation_text)
-    : ''
-  const base = output || text
   try {
-    return tify(base)
-  } catch {
-    return base
+    const data = await callHuggingFace(TRANSLATE_MODEL, {
+      inputs: text,
+      parameters: {
+        max_length: 120
+      }
+    })
+    const output = Array.isArray(data) && data[0]?.translation_text
+      ? String(data[0].translation_text)
+      : ''
+    const base = output || text
+    try {
+      return tify(base)
+    } catch {
+      return base
+    }
+  } catch (error: any) {
+    const status = typeof error?.status === 'number' ? error.status : undefined
+    if (status === 404 || status === 403) {
+      // 模型未授權或不存在時，回傳英文結果以不中斷整體流程
+      return text
+    }
+    throw error
   }
 }
 

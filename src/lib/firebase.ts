@@ -16,7 +16,11 @@ export const auth = getAuth(app)
 export const db = getFirestore(app)
 export const googleProvider = new GoogleAuthProvider()
 
-if (location.hostname === 'localhost') {
+const useEmulator =
+  location.hostname === 'localhost' &&
+  import.meta.env.VITE_USE_FIREBASE_EMULATOR === 'true'
+
+if (useEmulator) {
   try {
     connectAuthEmulator(auth, 'http://localhost:9099', { disableWarnings: true })
     connectFirestoreEmulator(db, 'localhost', 8080)
