@@ -113,7 +113,7 @@ export function generateEncouragement(payload: EncouragementRequest) {
   return requestJson<EncouragementResponse>('/api/encouragement', {
     locale: payload.locale,
     finishedEarly: payload.session?.finishedEarly === true,
-  }, 8500)
+  }, 13_000)
 }
 
 export function generateSupportImage(payload: ImageRequest) {

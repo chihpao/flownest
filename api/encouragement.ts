@@ -2,6 +2,8 @@ import type { VercelRequest, VercelResponse } from '@vercel/node'
 import { tify } from 'chinese-conv/dist'
 import { callFlowNestWorker, isCrossSite } from '../server/flowNestWorker.js'
 
+const TEXT_MODELS = new Set(['@cf/qwen/qwen3-30b-a3b-fp8', '@cf/google/gemma-4-26b-a4b-it'])
+
 export default async function handler(req: VercelRequest, res: VercelResponse) {
   res.setHeader('Cache-Control', 'no-store')
   if (req.method !== 'POST') {
@@ -15,7 +17,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   try {
     const result = await callFlowNestWorker('text',{locale,early})
     if (typeof result?.text !== 'string' || !result.text.trim() || result.text.length > 420 ||
-        result.model !== '@cf/qwen/qwen3-30b-a3b-fp8') {
+        !TEXT_MODELS.has(result.model)) {
       return res.status(502).json({error:'Invalid AI response.'})
     }
     return res.status(200).json({

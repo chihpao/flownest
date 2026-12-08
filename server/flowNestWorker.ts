@@ -27,7 +27,7 @@ export async function callFlowNestWorker(mode: Mode, body: Body) {
     const result = await fetch(new URL('/' + mode, worker), {
       method: 'POST',
       redirect: 'error',
-      signal: AbortSignal.timeout(mode === 'text' ? 6500 : 18_000),
+      signal: AbortSignal.timeout(mode === 'text' ? 11_500 : 18_000),
       headers: { authorization: 'Bearer ' + token, 'content-type': 'application/json' },
       body: JSON.stringify(body),
     })

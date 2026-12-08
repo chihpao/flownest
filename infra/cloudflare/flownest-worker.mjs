@@ -1,4 +1,4 @@
-const TEXT = '@cf/qwen/qwen3-30b-a3b-fp8';
+const TEXT_MODELS = ['@cf/qwen/qwen3-30b-a3b-fp8','@cf/google/gemma-4-26b-a4b-it'];
 const IMAGE = '@cf/black-forest-labs/flux-1-schnell';
 const calls = new Map();
 
@@ -51,19 +51,31 @@ export default {
     try {
       if (action === 'text') {
         const zh = data.locale === 'zh';
-        const output = await env.AI.run(TEXT, {
-          messages: [
-            { role:'system',content: zh
-              ? '你是台灣的專注計時器。以繁體中文寫一到兩句自然、簡短的鼓勵，不要標題或提問。'
-              : 'Write one or two concise encouraging sentences. No heading or question.' },
-            { role:'user',content:data.early
-              ? 'A fictional person ended a focus session early. Acknowledge their effort. /no_think'
-              : 'A fictional person completed a focus session. Suggest a short rest. /no_think' },
-          ], max_tokens:100, temperature:0.65,
-        });
-        const value = typeof output?.response === 'string' ? output.response.replace(/<think>[\s\S]*?<\/think>/g,'').trim() : '';
-        if (!value || value.length > 420 || (zh && !/\p{Script=Han}/u.test(value))) return json({error:'invalid_result'},502);
-        return json({ text:value, model:TEXT });
+        for (const model of TEXT_MODELS) {
+          try {
+            const user = data.early ? 'A fictional person ended a focus session early. Acknowledge their effort.'
+              : 'A fictional person completed a focus session. Suggest a short rest.';
+            const output = await env.AI.run(model, {
+              messages: [
+                { role:'system',content: zh
+                  ? '你是台灣的專注計時器。只寫一到兩句自然、簡短的台灣繁體中文鼓勵，無標題、不要提問，不寫思考過程。'
+                  : 'Write one or two concise encouraging sentences. No heading or question.' },
+                { role:'user', content:user + (model === TEXT_MODELS[0] ? ' /no_think' : '') },
+              ], max_tokens:220, temperature:0.65,
+            });
+            const result = output?.result ?? output;
+            const raw = result?.choices?.[0]?.message?.content ?? result?.choices?.[0]?.text ?? result?.response;
+            const text = typeof raw === 'string' ? raw : Array.isArray(raw)
+              ? raw.map(x => typeof x?.text === 'string' ? x.text : '').join('') : '';
+            const value = text.replace(/<think>[\s\S]*?<\/think>/gi,'').trim();
+            if (!value) { console.warn('FlowNest AI', 'empty_text'); continue; }
+            if (value.length > 420 || /<think>/i.test(value) || (zh && !/\p{Script=Han}/u.test(value))) {
+              console.warn('FlowNest AI', 'invalid_visible_text'); continue;
+            }
+            return json({ text:value, model });
+          } catch { console.warn('FlowNest AI', 'provider_error'); }
+        }
+        return json({error:'inference_unavailable'},503);
       }
       const output = await env.AI.run(IMAGE, {
         prompt:data.early ? 'Quiet small restful lake in pastel mist at dawn, refined editorial illustration, no text, no people.'
