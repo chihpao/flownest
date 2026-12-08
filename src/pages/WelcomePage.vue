@@ -1,20 +1,11 @@
-<script setup lang="ts">
-import hero from '@/assets/hero.svg'
-import BackgroundWaves from '@/components/BackgroundWaves.vue'
-</script>
-
 <template>
-  <div class="relative min-h-screen w-full overflow-hidden">
-    <div class="fixed inset-0 -z-10">
-      <BackgroundWaves />
-    </div>
-
-    <main class="relative z-10 flex min-h-screen flex-col items-center px-6 pb-[env(safe-area-inset-bottom)]">
-      <section class="w-full max-w-5xl pb-16 md:pb-20">
+  <div class="focus-entry">
+    <main class="flex flex-col items-center px-6 pb-[env(safe-area-inset-bottom)]">
+      <section class="w-full max-w-6xl py-12 md:py-20">
         <div class="grid items-center gap-12 lg:grid-cols-[1.05fr_0.95fr]">
           <div class="space-y-8">
             <div class="space-y-4">
-              <h1 class="text-4xl font-bold tracking-tight text-slate-900 md:text-5xl">
+              <h1 class="focus-heading">
                 專注的節奏，由你決定
               </h1>
               <p class="max-w-xl text-lg leading-relaxed text-slate-600">
@@ -30,18 +21,31 @@ import BackgroundWaves from '@/components/BackgroundWaves.vue'
             </router-link>
           </div>
 
-          <div class="relative flex justify-center">
-            <div class="absolute -inset-10 -z-10 rounded-[48px] bg-gradient-to-br from-emerald-200/60 via-white/40 to-slate-100/40 blur-3xl"></div>
-            <img
-              :src="hero"
-              alt="FlowNest preview"
-              class="w-full max-w-xl rounded-[48px] border border-white/40 bg-white/70 shadow-2xl shadow-emerald-200/40"
-              draggable="false"
-            />
-          </div>
+          <svg class="focus-dial" viewBox="0 0 460 460" aria-hidden="true">
+            <circle cx="230" cy="230" r="214" fill="#dbebd9"/>
+            <circle cx="230" cy="230" r="185" fill="#f6f4e9" stroke="#174538" stroke-width="1"/>
+            <circle cx="230" cy="230" r="165" fill="none" stroke="#497062" stroke-width="7" pathLength="96" stroke-dasharray="1 3"/>
+            <circle cx="230" cy="230" r="143" fill="none" stroke="#aec1a8"/>
+            <g class="focus-hand">
+              <path d="M230 106 A124 124 0 0 1 354 230" fill="none" stroke="#398159" stroke-width="20" stroke-linecap="round"/>
+              <circle cx="230" cy="106" r="8" fill="#174538"/>
+            </g>
+            <path d="M194 230h72m-36-36v72" stroke="#174538" stroke-width="1"/>
+            <circle cx="230" cy="230" r="9" fill="#174538"/>
+          </svg>
         </div>
       </section>
     </main>
   </div>
 </template>
 
+
+<style scoped>
+.focus-entry { background: #f6f4e9; color: #17362d; min-height: 80svh; }
+.focus-heading { color: #17362d; font-family: Georgia, "Noto Serif TC", serif; font-size: clamp(2.5rem, 6vw, 5.5rem); font-weight: 800; line-height: 1.14; letter-spacing: -.065em; max-width: 9em; }
+.focus-dial { width: min(100%, 30rem); justify-self: center; }
+.focus-hand { transform-origin: 230px 230px; animation: focus-dial-in 1.1s cubic-bezier(.18,.7,.3,1) both; }
+@keyframes focus-dial-in { from { transform: rotate(-90deg); } }
+@media (max-width: 1023px) { .focus-dial { width: min(78vw, 24rem); } }
+@media (prefers-reduced-motion: reduce) { .focus-hand { animation: none; } }
+</style>
