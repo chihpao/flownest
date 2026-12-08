@@ -38,6 +38,27 @@ export interface SupportImageEntry {
 const STORAGE_KEY_TEXT = 'flownest.ai.encouragements'
 const STORAGE_KEY_IMAGE = 'flownest.ai.images'
 const HISTORY_LIMIT = 12
+const PRESET_MODEL = 'flownest-preset'
+
+function presetEncouragement(session: FocusSessionContext, locale: string): EncouragementEntry {
+  const early = session.finishedEarly === true
+  return {
+    id: makeId(), prompt: '專注結束', locale, model: PRESET_MODEL, createdAt: safeNow(),
+    englishText: early
+      ? 'Showing up counts. Take a breath and choose one small next step.'
+      : 'You made time to focus. Pause for a moment before choosing what comes next.',
+    translatedText: early
+      ? '願意開始就值得肯定。先深呼吸，再選一件現在做得到的小事。'
+      : '你為自己留了一段專注時間。先休息一下，再決定下一步。'
+  }
+}
+
+function presetImage(): SupportImageEntry {
+  return {
+    id: makeId(), prompt: '靜謐日出', model: PRESET_MODEL, createdAt: safeNow(),
+    imageBase64: '/images/focus-preset.svg', guidanceScale: 0, steps: 0, width: 960, height: 540
+  }
+}
 
 function safeNow() {
   return new Date().toISOString()
@@ -186,6 +207,11 @@ export const useAiCoach = defineStore('aiCoach', {
         this.upsertEncouragement(entry)
         return entry
       } catch (error: any) {
+        if (payload.session) {
+          const entry = presetEncouragement(payload.session, payload.locale ?? 'zh')
+          this.upsertEncouragement(entry)
+          return entry
+        }
         this.encouragementError = resolveAiErrorMessage(error, 'encouragement')
         throw error
       } finally {
@@ -204,6 +230,11 @@ export const useAiCoach = defineStore('aiCoach', {
         this.upsertSupportImage(entry)
         return entry
       } catch (error: any) {
+        if (payload.session) {
+          const entry = presetImage()
+          this.upsertSupportImage(entry)
+          return entry
+        }
         this.imageError = resolveAiErrorMessage(error, 'image')
         throw error
       } finally {

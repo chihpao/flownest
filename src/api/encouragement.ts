@@ -58,20 +58,25 @@ export interface ImageResponse {
   timings?: { durationMs?: number }
 }
 
-async function requestJson<T, P extends Record<string, unknown> = Record<string, unknown>>(path: string, payload: P): Promise<T> {
+async function requestJson<T, P extends Record<string, unknown> = Record<string, unknown>>(path: string, payload: P, timeoutMs: number): Promise<T> {
   let response: Response
+  const deadline = new AbortController()
+  const timer = setTimeout(() => deadline.abort(), timeoutMs)
   try {
     response = await fetch(path, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json'
       },
-      body: JSON.stringify(payload)
+      body: JSON.stringify(payload),
+      signal: deadline.signal
     })
   } catch (error: any) {
-    const friendly = new Error('AI 服務無法連線，請確認已啟動 vercel dev 或部署後端服務。')
+    const friendly = new Error('暫時無法連線到 AI 服務，請稍後再試。')
     ;(friendly as any).cause = error
     throw friendly
+  } finally {
+    clearTimeout(timer)
   }
 
   if (!response.ok) {
@@ -105,9 +110,18 @@ async function requestJson<T, P extends Record<string, unknown> = Record<string,
 }
 
 export function generateEncouragement(payload: EncouragementRequest) {
-  return requestJson<EncouragementResponse>('/api/encouragement', payload as unknown as Record<string, unknown>)
+  return requestJson<EncouragementResponse>('/api/encouragement', {
+    locale: payload.locale,
+    finishedEarly: payload.session?.finishedEarly === true,
+  }, 8500)
 }
 
 export function generateSupportImage(payload: ImageRequest) {
-  return requestJson<ImageResponse>('/api/encouragement-image', payload as unknown as Record<string, unknown>)
+  return requestJson<ImageResponse>('/api/encouragement-image', payload.session ? {
+    session: {
+      minutesPlanned: 1,
+      minutesActual: 1,
+      finishedEarly: payload.session.finishedEarly === true,
+    },
+  } : payload as unknown as Record<string, unknown>, payload.session ? 5500 : 30000)
 }

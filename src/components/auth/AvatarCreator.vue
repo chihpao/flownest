@@ -160,8 +160,8 @@ async function handleGenerate() {
       steps: 30
     })
     imageData.value = response.imageBase64
-  } catch (e: any) {
-    error.value = e?.message ?? '生成失敗，請稍後再試一次。'
+  } catch {
+    error.value = 'AI 頭像暫時無法產生，可以先略過，不會影響登入。'
   } finally {
     generating.value = false
   }

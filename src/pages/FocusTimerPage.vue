@@ -344,13 +344,13 @@ watch(shareMessage, () => {
     <div v-else class="space-y-6 motion-safe:animate-fade-up">
       <UiCard>
         <template #header>
-          紀錄已儲存
+          {{ logging ? '正在儲存紀錄' : lastSession ? '紀錄已儲存' : '本輪專注已停止' }}
         </template>
         <div class="space-y-4 text-left text-sm text-ink-600">
           <div class="grid gap-3 sm:grid-cols-2">
             <div class="rounded-2xl border border-brand-100 bg-brand-50/70 p-4">
               <p class="text-xs font-semibold uppercase tracking-[0.18em] text-brand-600">摘要</p>
-              <p class="mt-2 text-base font-semibold text-brand-700">{{ lastSession?.title ?? activeTitle }}</p>
+              <p class="mt-2 break-words text-base font-semibold text-brand-700">{{ lastSession?.title ?? activeTitle }}</p>
               <p class="mt-1 text-sm text-brand-600">計畫 {{ minutesPlanned }} 分鐘 / 實際 {{ lastSession?.minutesActual ?? minutesPlanned }} 分鐘</p>
               <p v-if="lastSession" class="mt-2 text-xs text-brand-500">完成於 {{ new Date(lastSession.finishedAt).toLocaleString() }}</p>
             </div>
@@ -398,7 +398,7 @@ watch(shareMessage, () => {
         </div>
       </UiCard>
 
-      <div class="grid gap-4 md:grid-cols-2">
+      <div class="grid min-w-0 gap-4 md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
         <EncouragementGenerator />
         <SupportImageGenerator />
       </div>

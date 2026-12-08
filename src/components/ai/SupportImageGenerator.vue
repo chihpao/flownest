@@ -2,8 +2,8 @@
   <section class="space-y-4 rounded-2xl border border-slate-200 bg-white/95 p-4 text-left shadow-lg shadow-emerald-50/40">
     <header class="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
       <div>
-        <h3 class="text-base font-semibold text-slate-700">AI 靈感圖像</h3>
-        <p class="text-xs text-slate-500">依據本輪專注調性自動生成圖像，可搭配日記或分享使用。</p>
+        <h3 class="text-base font-semibold text-slate-700">專注靈感圖</h3>
+        <p class="text-xs text-slate-500">為這一輪專注留一張圖。</p>
       </div>
       <button
         type="button"
@@ -25,12 +25,13 @@
           </div>
         </template>
         <template v-else-if="latest">
-          <img :src="latest.imageBase64" alt="AI 鼓勵圖像" class="h-auto w-full object-cover" />
+          <img :src="latest.imageBase64" :alt="latest.model === 'flownest-preset' ? '靜謐日出插畫' : 'AI 產生的靈感插畫'" class="h-auto w-full object-cover" />
         </template>
         <template v-else>
           <p class="text-sm text-slate-500">完成專注後，這裡會出現一張專屬靈感圖。</p>
         </template>
       </div>
+      <figcaption v-if="latest && !store.imageLoading" class="text-xs text-slate-600">{{ latest.model === 'flownest-preset' ? 'AI 暫時無法使用，已顯示內建插畫。' : 'AI 產生' }}</figcaption>
     </figure>
 
     <div class="flex flex-wrap items-center gap-3">
@@ -54,9 +55,9 @@
         class="space-y-1"
       >
         <div class="overflow-hidden rounded-xl border border-slate-200 bg-slate-50">
-          <img :src="entry.imageBase64" :alt="`AI 圖像 ${formatDate(entry.createdAt)}`" class="h-28 w-full object-cover" />
+          <img :src="entry.imageBase64" :alt="`${entry.model === 'flownest-preset' ? '內建插畫' : 'AI 圖像'} ${formatDate(entry.createdAt)}`" class="h-28 w-full object-cover" />
         </div>
-        <p class="text-[11px] text-slate-400 truncate">提示：{{ entry.prompt }}</p>
+        <p class="text-[11px] text-slate-400 truncate">{{ entry.model === 'flownest-preset' ? '內建插畫' : 'AI 產生' }}</p>
       </figure>
     </div>
     <p v-else-if="showHistory" class="text-xs text-slate-400">目前還沒有歷史紀錄。</p>

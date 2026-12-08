@@ -10,6 +10,7 @@
   },
   "dependencies": {
     "@huggingface/inference": "^4.13.3",
+    "@vercel/oidc": "5.0.2",
     "chinese-conv": "^3.0.1",
     "firebase": "^12.3.0",
     "pinia": "^3.0.3",

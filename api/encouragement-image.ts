@@ -215,7 +215,7 @@ function buildImagePrompt(session: SessionSummary): { prompt: string; negativePr
     : 'radiant sense of completion and flow'
 
   const descriptors: string[] = [
-    `dreamy illustration celebrating "${session.title}"`,
+    'dreamy illustration celebrating a moment of focus',
     'soft cinematic lighting',
     tone,
     'clean workspace, mindful atmosphere',

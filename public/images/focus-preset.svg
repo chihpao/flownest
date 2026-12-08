@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="540" viewBox="0 0 960 540">
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1" gradientUnits="objectBoundingBox"><stop stop-color="#214c4a"/><stop offset="1" stop-color="#8cafa0"/></linearGradient>
+    <linearGradient id="lake" x1="0" y1="0" x2="0" y2="1" gradientUnits="objectBoundingBox"><stop stop-color="#618f87"/><stop offset="1" stop-color="#244953"/></linearGradient>
+  </defs>
+  <path fill="url(#sky)" d="M0 0h960v540H0z"/>
+  <circle cx="480" cy="235" r="92" fill="#f6d7a5" opacity=".23"/>
+  <circle cx="480" cy="235" r="69" fill="#f6d7a5"/>
+  <path fill="#5e8b7e" d="M0 312q120-90 236-46 70 26 132 59 44 25 112 34 72-14 160-56 105-52 180-27l140 43v221H0Z"/>
+  <path fill="url(#lake)" d="M0 367h960v173H0z"/>
+  <path fill="#345b59" d="M0 286q88-17 200 44 104 54 192 65Q160 384 0 442ZM960 281q-88-14-195 54-97 60-201 65 234-23 396 41Z"/>
+  <path fill="none" stroke="#eee1b7" stroke-width="2" stroke-linecap="round" opacity=".45" d="M463 398h34m-61 11h83m-121 14h164m-151 24h136m-170 28h201"/>
+</svg>

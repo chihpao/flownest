@@ -2,8 +2,8 @@
   <section class="space-y-4 rounded-2xl border border-emerald-100 bg-white/95 p-4 text-left shadow-lg shadow-emerald-100/60">
     <header class="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
       <div>
-        <h3 class="text-base font-semibold text-emerald-700">AI 鼓勵教練</h3>
-        <p class="text-xs text-slate-500">專注結束後自動生成 1-2 句鼓勵，幫你整理心情。</p>
+        <h3 class="text-base font-semibold text-emerald-700">專注鼓勵</h3>
+        <p class="text-xs text-slate-500">每次專注結束後，留一句話給自己。</p>
       </div>
       <button
         type="button"
@@ -21,10 +21,10 @@
       </div>
       <div v-else-if="latest" class="space-y-2">
         <p class="text-sm font-semibold text-emerald-800 whitespace-pre-line">{{ displayText(latest) }}</p>
-        <p class="text-[11px] text-emerald-500">提示摘要：{{ latest.prompt }}</p>
+        <p class="break-words text-xs text-emerald-700">{{ latest.model === 'flownest-preset' ? 'AI 暫時無法使用，已顯示內建鼓勵語。' : 'AI 產生' }}</p>
       </div>
       <div v-else class="text-sm text-emerald-600">
-        專注完成後，AI 會自動為你準備一段溫柔的加油話。
+        專注完成後，這裡會出現一段加油話。
       </div>
     </div>
 
@@ -49,7 +49,7 @@
         class="rounded-xl border border-slate-200 bg-white/70 p-3"
       >
         <p class="font-semibold text-slate-700 whitespace-pre-line">{{ displayText(entry) }}</p>
-        <p class="mt-1 text-[11px] text-slate-400">{{ formatDate(entry.createdAt) }} ・ 提示：「{{ entry.prompt }}」</p>
+        <p class="mt-1 text-[11px] text-slate-400">{{ formatDate(entry.createdAt) }} ・ {{ entry.model === 'flownest-preset' ? '內建鼓勵語' : 'AI 產生' }}</p>
       </li>
     </ul>
     <p v-else-if="showHistory" class="text-xs text-slate-400">目前還沒有歷史紀錄。</p>
