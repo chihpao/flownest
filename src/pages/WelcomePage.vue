@@ -1,3 +1,18 @@
+<script setup lang="ts">
+function followDial(event: PointerEvent) {
+  if (event.pointerType !== 'mouse') return
+  const surface = event.currentTarget as HTMLElement
+  const bounds = surface.getBoundingClientRect()
+  surface.style.setProperty('--poster-y', ((event.clientX - bounds.left) / bounds.width - .5) * 5 + 'deg')
+  surface.style.setProperty('--poster-x', ((event.clientY - bounds.top) / bounds.height - .5) * -5 + 'deg')
+}
+function resetDial(event: PointerEvent) {
+  const surface = event.currentTarget as HTMLElement
+  surface.style.removeProperty('--poster-y')
+  surface.style.removeProperty('--poster-x')
+}
+</script>
+
 <template>
   <div class="focus-entry">
     <main class="flex flex-col items-center px-6 pb-[env(safe-area-inset-bottom)]">
@@ -21,7 +36,8 @@
             </router-link>
           </div>
 
-          <svg class="focus-dial" viewBox="0 0 460 460" aria-hidden="true">
+          <div class="focus-print" aria-hidden="true" @pointermove.passive="followDial" @pointerleave="resetDial">
+          <svg class="focus-dial" viewBox="0 0 460 460">
             <circle cx="230" cy="230" r="214" fill="#dbebd9"/>
             <circle cx="230" cy="230" r="185" fill="#f6f4e9" stroke="#174538" stroke-width="1"/>
             <circle cx="230" cy="230" r="165" fill="none" stroke="#497062" stroke-width="7" pathLength="96" stroke-dasharray="1 3"/>
@@ -32,7 +48,9 @@
             </g>
             <path d="M194 230h72m-36-36v72" stroke="#174538" stroke-width="1"/>
             <circle cx="230" cy="230" r="9" fill="#174538"/>
+            <circle class="focus-pulse" cx="230" cy="230" r="31" fill="none" stroke="#397c57" stroke-width="2"/>
           </svg>
+          </div>
         </div>
       </section>
     </main>
@@ -48,4 +66,11 @@
 @keyframes focus-dial-in { from { transform: rotate(-90deg); } }
 @media (max-width: 1023px) { .focus-dial { width: min(78vw, 24rem); } }
 @media (prefers-reduced-motion: reduce) { .focus-hand { animation: none; } }
+.focus-print { justify-self:center; max-width:100%; }
+.focus-dial { display:block; transition:transform .24s ease; }
+.focus-print:hover .focus-dial { transform:perspective(680px) rotateY(var(--poster-y,0deg)) rotateX(var(--poster-x,0deg)); }
+.focus-print:active .focus-dial { transform:scale(.985); }
+.focus-pulse { transform-origin:230px 230px; animation: dial-pulse 1.9s ease-in-out 2; opacity:.48; }
+@keyframes dial-pulse { 45% { opacity:.86; transform:scale(1.16); } }
+@media (prefers-reduced-motion: reduce) { .focus-pulse { animation:none; } .focus-print:hover .focus-dial,.focus-print:active .focus-dial { transform:none; transition:none; } }
 </style>
