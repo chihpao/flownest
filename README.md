@@ -67,7 +67,7 @@ npm run preview
 
 ## 專注結束時的鼓勵語與插畫
 
-- 鼓勵語和手動生成插畫使用 Cloudflare Workers AI。專案後端使用 Vercel production 的 OIDC，僅可向專用 Worker 發送固定情境，無供應商長效 API 金鑰。
-- 後端僅會呼叫內部設定的 FlowNest 專用 Worker URL；Worker 必須驗證 FlowNest production 與專案 ID，使用 AI binding，並留在 Workers Free 方案。
+- 鼓勵語和手動生成插畫使用 Cloudflare Workers AI。專案後端使用專案專用的機器驗證值，僅可向專用 Worker 發送固定情境，不需要第三方 API 金鑰。
+- 後端僅會呼叫固定 FlowNest 專用 Worker 網域。部署時在 Vercel Production 設定敏感變數 `FLOWNEST_WORKER_SECRET`，同一個值存為 Worker 加密 Secret；使用隨機 32 bytes，絕不可存入 Git 或前端。Worker 需綁定 `AI` 並留在 Workers Free 方案。
 - 完成專注先顯示內建插畫；只有點擊「產生 AI 插畫」才會消耗圖像額度。不會傳送專注名稱、帳號、時長或時間戳；自訂頭像目前不使用此 API。
 - 額度用完或服務中斷時只使用明確標記的內建內容，計時與歷史紀錄不受影響。
