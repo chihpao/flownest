@@ -62,6 +62,7 @@ export default {
                   : 'Write one or two concise encouraging sentences. No heading or question.' },
                 { role:'user', content:user + (model === TEXT_MODELS[0] ? ' /no_think' : '') },
               ], max_tokens:220, temperature:0.65,
+              ...(model === TEXT_MODELS[1] ? { chat_template_kwargs: { enable_thinking:false } } : {}),
             });
             const result = output?.result ?? output;
             const raw = result?.choices?.[0]?.message?.content ?? result?.choices?.[0]?.text ?? result?.response;
