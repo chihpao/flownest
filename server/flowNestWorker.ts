@@ -1,10 +1,10 @@
 import type { VercelRequest } from '@vercel/node'
 
-type Mode = 'text' | 'image'
-type Body = { locale: 'zh' | 'en'; early: boolean }
+type Mode = 'text' | 'image' | 'avatar'
+type Body = { locale: 'zh' | 'en'; early: boolean } | { character: string; style: string; palette: string }
 const cooldown: Partial<Record<Mode, number>> = {}
-const calls: Record<Mode, number[]> = { text: [], image: [] }
-const inFlight: Record<Mode, number> = { text: 0, image: 0 }
+const calls: Record<Mode, number[]> = { text: [], image: [], avatar: [] }
+const inFlight: Record<Mode, number> = { text: 0, image: 0, avatar: 0 }
 
 export function isCrossSite(req: VercelRequest) {
   return req.headers['sec-fetch-site'] === 'cross-site'

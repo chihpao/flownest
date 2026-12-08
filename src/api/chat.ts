@@ -177,9 +177,10 @@ export async function sendMessage(receiverId: string, input: SendMessageInput) {
   if (!user) throw new Error('Must be signed in to send messages')
   const senderId = user.uid
   const trimmedReceiver = receiverId?.trim()
-  if (!trimmedReceiver) throw new Error('Missing receiverId')
+  if (!trimmedReceiver || trimmedReceiver === senderId) throw new Error('請選擇其他使用者。')
 
   const { type, text, share } = extractMessageParts(input)
+  if (text.length > 6000) throw new Error('訊息不可超過 6,000 個字元。')
 
   const chatId = buildChatId(senderId, trimmedReceiver)
   const threadRef = doc(db, 'chatThreads', chatId)
@@ -196,7 +197,10 @@ export async function sendMessage(receiverId: string, input: SendMessageInput) {
     if (threadSnap.exists()) {
       const data = threadSnap.data() as Record<string, any>
       const existing = Array.isArray(data.participantIds) ? data.participantIds : []
-      participantIds = Array.from(new Set([...existing, senderId, trimmedReceiver])).sort()
+      if (existing.length !== 2 || !existing.includes(senderId) || !existing.includes(trimmedReceiver)) {
+        throw new Error('這個對話的成員資料不一致，無法傳送訊息。')
+      }
+      participantIds = [...existing]
       unreadCount = { ...(data.unreadCount ?? {}) }
       lastReadAt = { ...(data.lastReadAt ?? {}) }
     } else {

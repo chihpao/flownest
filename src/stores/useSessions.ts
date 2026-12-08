@@ -2,6 +2,8 @@ import { defineStore } from 'pinia'
 import { auth, db } from '@/lib/firebase'
 import {
   addDoc,
+  doc,
+  writeBatch,
   collection,
   onSnapshot,
   orderBy,
@@ -13,7 +15,7 @@ import {
 } from 'firebase/firestore'
 import {
   addLocalSession,
-  clearLocalSessions,
+  removeLocalSessions,
   listLocalSessions,
   type LocalSession,
   type LocalSessionInput,
@@ -197,20 +199,29 @@ export const useSessions = defineStore('sessions', {
       if (!locals.length) return 0
 
       try {
-        const col = collection(db, 'sessions')
-        for (const session of locals) {
-          await addDoc(col, {
-            ownerId: uid,
-            title: session.title,
-            minutesPlanned: session.minutesPlanned,
-            minutesActual: session.minutesActual,
-            startedAt: Timestamp.fromMillis(session.startedAt),
-            finishedAt: Timestamp.fromMillis(session.finishedAt),
-            createdAt: serverTimestamp(),
-            source: 'guest',
-          })
+        for (let start = 0; start < locals.length; start += 150) {
+          if (auth.currentUser?.uid !== uid) return 0
+          const batch = writeBatch(db)
+          const completed = new Set<string>()
+          for (const session of locals.slice(start, start + 150)) {
+            const localId = encodeURIComponent(session.id)
+            if (localId.length > 300) continue
+            batch.set(doc(db, 'sessions', 'guest_' + uid + '_' + localId), {
+              ownerId: uid,
+              title: session.title,
+              minutesPlanned: session.minutesPlanned,
+              minutesActual: session.minutesActual,
+              startedAt: Timestamp.fromMillis(session.startedAt),
+              finishedAt: Timestamp.fromMillis(session.finishedAt),
+              createdAt: Timestamp.fromMillis(session.createdAt),
+              source: 'guest',
+            })
+            completed.add(session.id)
+          }
+          await batch.commit()
+          if (auth.currentUser?.uid !== uid) return 0
+          removeLocalSessions(completed)
         }
-        clearLocalSessions()
         this.publishSyncNotice(locals.length)
         return locals.length
       } catch (err: any) {

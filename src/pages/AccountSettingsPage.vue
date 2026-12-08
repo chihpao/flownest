@@ -10,7 +10,7 @@ const router = useRouter()
 const isAuthed = computed(() => auth.isAuthed)
 const email = computed(() => auth.user?.email ?? '')
 const uid = computed(() => auth.user?.uid ?? '')
-const avatarUrl = computed(() => auth.user?.photoURL ?? '')
+const avatarUrl = computed(() => auth.avatarUrl)
 
 const displayName = ref(auth.user?.displayName ?? '')
 watch(
@@ -31,7 +31,7 @@ const avatarError = ref('')
 const avatarPreview = ref('')
 
 watch(
-  () => auth.user?.photoURL,
+  () => auth.avatarUrl,
   () => {
     if (!avatarLoading.value) {
       avatarPreview.value = ''
@@ -87,8 +87,8 @@ async function handleAvatarSaved(newAvatar?: string) {
   }
   try {
     await auth.refreshUser()
-    avatarPreview.value = auth.user?.photoURL ?? avatarPreview.value
-    avatarMessage.value = '頭像已更新，最近的畫面需要重新整理後才會全部同步。'
+    avatarPreview.value = auth.avatarUrl || avatarPreview.value
+    avatarMessage.value = '帳號頭像已更新。舊貼文可能仍顯示發文當時的頭像。'
   } catch (error: any) {
     avatarError.value = error?.message ?? '頭像更新成功，但刷新資料時發生錯誤。'
   } finally {

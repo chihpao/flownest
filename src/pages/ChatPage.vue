@@ -325,19 +325,26 @@ watch(conversations, (list) => {
   activeChatId.value = list[0]?.chatId ?? null
 }, { immediate: true })
 
-watch(activeChatId, (chatId, prev) => {
+const threadToListen = computed(() => {
+  const id = activeChatId.value
+  return id && threadMap.value[id] && myUid.value ? id : null
+})
+
+watch(threadToListen, (chatId, prev) => {
   if (chatId === prev) return
   stopMessages()
   messages.value = []
   const uid = myUid.value
+  loadingMessages.value = false
   if (!chatId || !uid) return
+  error.value = ''
   loadingMessages.value = true
   chatThreads.clearThreadUnread(chatId, uid)
   messagesUnsub.value = listenToMessages(chatId, (items) => {
     messages.value = items
     loadingMessages.value = false
     scrollMessagesToBottom('auto')
-    void markThreadAsRead(chatId, uid)
+    void markThreadAsRead(chatId, uid).catch(() => {})
     chatThreads.clearThreadUnread(chatId, uid)
   }, (err) => {
     loadingMessages.value = false

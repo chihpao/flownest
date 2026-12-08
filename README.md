@@ -71,3 +71,10 @@ npm run preview
 - 後端僅會呼叫固定 FlowNest 專用 Worker 網域。部署時在 Vercel Production 設定敏感變數 `FLOWNEST_WORKER_SECRET`，同一個值存為 Worker 加密 Secret；使用隨機 32 bytes，絕不可存入 Git 或前端。Worker 需綁定 `AI` 並留在 Workers Free 方案。
 - 完成專注先顯示內建插畫；只有點擊「產生 AI 插畫」才會消耗圖像額度。不會傳送專注名稱、帳號、時長或時間戳；自訂頭像目前不使用此 API。
 - 額度用完或服務中斷時只使用明確標記的內建內容，計時與歷史紀錄不受影響。
+
+## 頭像、聊天與雲端同步驗證
+
+- 登入後可組合角色、風格、配色。只有點擊「產生 AI 頭像」才用 Workers AI；不會將個人照片、專注資料或 Firebase 身分權杖送給 Cloudflare。也可直接選用內建圖案。按「設為頭像」才把裁切的 192 × 192 JPEG 儲存到原有 Firestore 公開個人檔案；不覆蓋 Firebase Auth 或原有的外部頭像網址。
+- FlowNest Production API 透過原有 Firebase 專案驗證身分，再以 Firestore 伺服器時間對同一個帳戶做每分鐘一次的配額，通過才呼叫帳戶限定 Worker。圖像同享 Workers Free 額度。
+- 私訊維持既有兩人聊天與訊息資料路徑，Firebase 規則限制對話存取至正式成員。雲端專注紀錄保留原有格式，登入移轉採可重試的確定性紀錄 ID。沒有刪除或改寫既有雲端紀錄。
+- 使用 `firebase emulators:exec --project demo-flownest --only auth,firestore 'node test/firebase-emulator-check.mjs'` 測試隔離的合成帳戶與權限。前端瀏覽器測試 `test/run-flownest-auth-browser.sh` 也只允許 demo 專案，須先以合成環境變數編譯、安裝 Playwright/Pillow 和 headless Chromium。請勿指向正式資料庫。

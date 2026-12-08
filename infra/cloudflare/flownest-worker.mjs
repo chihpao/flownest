@@ -1,6 +1,15 @@
 const TEXT_MODELS = ['@cf/qwen/qwen3-30b-a3b-fp8','@cf/google/gemma-4-26b-a4b-it'];
 const IMAGE = '@cf/black-forest-labs/flux-1-schnell';
 const calls = new Map();
+const CHARACTERS = Object.freeze({cat:'round curious cat', fox:'gentle fox with tall ears', owl:'small owl with friendly round eyes'});
+const STYLES = Object.freeze({ink:'elegant hand-drawn ink and paper texture', clay:'soft sculpted clay character', poster:'bold geometric vector poster'});
+const PALETTES = Object.freeze({moss:'sage and dark fern', peach:'peach and rust orange', indigo:'indigo and lavender'});
+function avatarPrompt(data) {
+  if (!data || Array.isArray(data) || Object.keys(data).length !== 3 ||
+    typeof data?.character !== 'string' || typeof data.style !== 'string' || typeof data.palette !== 'string' || !Object.hasOwn(CHARACTERS,data.character) || !Object.hasOwn(STYLES,data.style) ||
+    !Object.hasOwn(PALETTES,data.palette)) return null;
+  return `Centered square profile illustration of a ${CHARACTERS[data.character]}, ${STYLES[data.style]}, ${PALETTES[data.palette]} palette, large clear silhouette, calm plain background, generous circle-crop margin, no text, no signature, no people.`;
+}
 
 const json = (body, status = 200) => new Response(JSON.stringify(body), {
   status,
@@ -39,14 +48,17 @@ function withinLimits(action) {
 export default {
   async fetch(req, env) {
     const action = new URL(req.url).pathname.slice(1);
-    if (req.method !== 'POST' || (action !== 'text' && action !== 'image')) return json({error:'not_found'},404);
+    if (req.method !== 'POST' || !['text','image','avatar'].includes(action)) return json({error:'not_found'},404);
     if (!(await authorized(req, env))) return json({error:'unauthorized'},401);
-    if (!withinLimits(action)) return json({error:'rate_limited'},429);
+    if (!withinLimits(action === 'avatar' ? 'image' : action)) return json({error:'rate_limited'},429);
     const body = await req.text();
     if (body.length > 120) return json({error:'invalid_request'},400);
     let data;
     try { data = JSON.parse(body); } catch { return json({error:'invalid_request'},400); }
-    if (!data || Array.isArray(data) || Object.keys(data).some(k => k !== 'locale' && k !== 'early') ||
+    const customAvatar = action === 'avatar' ? avatarPrompt(data) : null;
+    if (action === 'avatar') {
+      if (!customAvatar) return json({error:'invalid_request'},400);
+    } else if (!data || Array.isArray(data) || Object.keys(data).some(k => k !== 'locale' && k !== 'early') ||
         !['zh','en'].includes(data.locale) || typeof data.early !== 'boolean') return json({error:'invalid_request'},400);
     try {
       if (action === 'text') {
@@ -79,8 +91,8 @@ export default {
         return json({error:'inference_unavailable'},503);
       }
       const output = await env.AI.run(IMAGE, {
-        prompt:data.early ? 'Quiet small restful lake in pastel mist at dawn, refined editorial illustration, no text, no people.'
-          : 'Golden morning light reflected on a calm forest lake, refined editorial illustration, airy composition, no text, no people.',
+        prompt:customAvatar || (data.early ? 'Quiet small restful lake in pastel mist at dawn, refined editorial illustration, no text, no people.'
+          : 'Golden morning light reflected on a calm forest lake, refined editorial illustration, airy composition, no text, no people.'),
         steps:4,
       });
       if (typeof output?.image !== 'string' || !/^\/9j\/[A-Za-z0-9+/=]+$/.test(output.image) ||

@@ -1,5 +1,6 @@
 import { doc, getDoc } from 'firebase/firestore'
 import { db } from '@/lib/firebase'
+import { isSavedAvatar } from '@/config/avatar'
 
 export interface UserProfile {
   uid: string
@@ -19,7 +20,7 @@ export async function fetchUsersByIds(ids: string[]): Promise<Record<string, Use
     return [uid, {
       uid,
       displayName: resolveDisplayName(uid, data),
-      photoURL: (data.photoURL ?? '').trim(),
+      photoURL: isSavedAvatar(data.avatarDataUrl) ? data.avatarDataUrl : (data.photoURL ?? '').trim(),
       email: (data.email ?? '').trim(),
     } satisfies UserProfile] as const
   }))

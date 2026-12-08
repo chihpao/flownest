@@ -85,3 +85,7 @@ export function clearLocalSessions() {
     /* ignore */
   }
 }
+
+export function removeLocalSessions(ids: ReadonlySet<string>) {
+  persist(readRaw().filter((session) => !ids.has(session.id)))
+}

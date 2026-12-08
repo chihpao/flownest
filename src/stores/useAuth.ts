@@ -12,7 +12,8 @@ import {
   updateProfile,
   type User
 } from 'firebase/auth'
-import { doc, setDoc, serverTimestamp } from 'firebase/firestore'
+import { doc, getDoc, setDoc, serverTimestamp } from 'firebase/firestore'
+import { isSavedAvatar } from '@/config/avatar'
 import { sendPasswordResetEmail, reload } from 'firebase/auth'
 
 async function upsertUserDoc(user: User) {
@@ -33,12 +34,14 @@ async function upsertUserDoc(user: User) {
 export const useAuth = defineStore('auth', {
   state: () => ({
     user: null as User | null,
+    avatarDataUrl: '',
     ready: false,
     error: '' as string
   }),
   getters: {
     isAuthed: (s) => !!s.user,
-    uid: (s) => s.user?.uid ?? null
+    uid: (s) => s.user?.uid ?? null,
+    avatarUrl: (s) => s.avatarDataUrl || s.user?.photoURL || ''
   },
   actions: {
     init() {
@@ -46,6 +49,8 @@ export const useAuth = defineStore('auth', {
       onAuthStateChanged(auth, async (u) => {
         this.user = u
         this.ready = true
+        this.avatarDataUrl = ''
+        if (u) void this.loadAvatar(u.uid)
 
         const sessions = useSessions()
         const chatThreads = useChatThreads()
@@ -107,23 +112,28 @@ export const useAuth = defineStore('auth', {
       await signOut(auth)
     },
 
-    async updateAvatar(photoURL: string) {
+    async loadAvatar(uid: string) {
+      try {
+        const value = (await getDoc(doc(db, 'users', uid))).data()?.avatarDataUrl
+        if (auth.currentUser?.uid === uid) this.avatarDataUrl = isSavedAvatar(value) ? value : ''
+      } catch { /* Existing Firebase Auth photo remains available if profile read fails. */ }
+    },
+
+    async updateAvatar(avatarDataUrl: string) {
       if (!this.user) {
         throw new Error('User is not authenticated')
       }
 
+      if (!isSavedAvatar(avatarDataUrl)) throw new Error('頭像圖片格式或大小不正確。')
+      const uid = this.user.uid
       this.error = ''
       try {
-        await updateProfile(this.user, { photoURL })
         await setDoc(
-          doc(db, 'users', this.user.uid),
-          {
-            photoURL,
-            updatedAt: serverTimestamp()
-          },
+          doc(db, 'users', uid),
+          { avatarDataUrl, updatedAt: serverTimestamp() },
           { merge: true }
         )
-        await this.refreshUser()
+        if (auth.currentUser?.uid === uid) this.avatarDataUrl = avatarDataUrl
       } catch (e: any) {
         this.error = e?.message ?? 'Failed to update avatar.'
         throw e
@@ -175,6 +185,7 @@ export const useAuth = defineStore('auth', {
       if (!auth.currentUser) return
       await reload(auth.currentUser)
       this.user = auth.currentUser
+      if (this.user) await this.loadAvatar(this.user.uid)
     }
   }
 })

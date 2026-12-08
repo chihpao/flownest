@@ -6,12 +6,22 @@ service cloud.firestore {
     }
     match /users/{userId} {
       allow read: if true;
-      allow write: if isSignedIn() && request.auth.uid == userId;
+      function validAvatar() {
+        let value = request.resource.data.get('avatarDataUrl', '');
+        return value is string && value.size() <= 24000
+          && (value == '' || value.matches('data:image/jpeg;base64,/9j/[a-zA-Z0-9+/=]+'));
+      }
+      allow create: if isSignedIn() && request.auth.uid == userId && validAvatar();
+      allow update: if isSignedIn() && request.auth.uid == userId
+        && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['avatarDataUrl']) || validAvatar());
+      allow delete: if isSignedIn() && request.auth.uid == userId;
     }
     match /sessions/{sessionId} {
       allow read: if isSignedIn() && request.auth.uid == resource.data.ownerId;
       allow create: if isSignedIn() && request.auth.uid == request.resource.data.ownerId;
-      allow update, delete: if isSignedIn() && request.auth.uid == resource.data.ownerId;
+      allow update: if isSignedIn() && request.auth.uid == resource.data.ownerId
+        && request.resource.data.ownerId == resource.data.ownerId;
+      allow delete: if isSignedIn() && request.auth.uid == resource.data.ownerId;
     }
     match /posts/{postId} {
       allow read: if true;
@@ -36,13 +46,72 @@ service cloud.firestore {
       allow delete: if isSignedIn() && request.auth.uid == resource.data.followerId;
       allow update: if false;
     }
+    function isChatMember(data) {
+      return isSignedIn() && data.participantIds is list && request.auth.uid in data.participantIds;
+    }
+    function isPair(data, chatId) {
+      let participants = data.participantIds;
+      return participants.size() == 2 && participants[0] is string && participants[1] is string
+        && participants[0] != participants[1]
+        && (chatId == participants[0] + '_' + participants[1]
+         || chatId == participants[1] + '_' + participants[0]);
+    }
+    function ownReadMarker(before, after) {
+      let uid = request.auth.uid;
+      return after.diff(before).affectedKeys().hasOnly(['unreadCount', 'lastReadAt'])
+        && after.get('unreadCount', {}).diff(before.get('unreadCount', {})).affectedKeys().hasOnly([uid])
+        && after.get('lastReadAt', {}).diff(before.get('lastReadAt', {})).affectedKeys().hasOnly([uid])
+        && after.unreadCount[uid] == 0 && after.lastReadAt[uid] == request.time;
+    }
+    function hasMessageSummary(data) {
+      return data.lastSenderId == request.auth.uid && data.updatedAt == request.time
+        && data.lastMessageAt == request.time && data.lastMessage is string
+        && data.lastMessage.size() <= 6000 && data.lastMessageType in ['text', 'share'];
+    }
+    function threadExistsForRead(chatId) {
+      return get(/databases/$(database)/documents/chatThreads/$(chatId));
+    }
+    function validMessageCreate() {
+      let data = request.resource.data;
+      let thread = getAfter(/databases/$(database)/documents/chatThreads/$(data.chatId));
+      return isSignedIn() && data.senderId == request.auth.uid && data.receiverId is string
+        && data.receiverId != data.senderId && data.chatId is string
+        && data.text is string && data.text.size() <= 6000
+        && data.type in ['text', 'share'] && data.timestamp == request.time
+        && isChatMember(thread.data) && isPair(thread.data, data.chatId)
+        && data.receiverId in thread.data.participantIds;
+    }
+    function mayCreatePair(chatId) {
+      let uid = request.auth.uid;
+      return uid.matches('[a-zA-Z0-9_-]{1,128}')
+        && (chatId.matches(uid + '_[a-zA-Z0-9_-]{1,128}') || chatId.matches('[a-zA-Z0-9_-]{1,128}_' + uid));
+    }
     match /chatThreads/{chatId} {
-      allow read, write: if isSignedIn();
+      allow get: if isSignedIn() && ((resource == null && mayCreatePair(chatId)) || isChatMember(resource.data));
+      allow list: if isSignedIn() && request.auth.uid in resource.data.participantIds;
+      allow create: if isChatMember(request.resource.data) && isPair(request.resource.data, chatId)
+        && request.resource.data.chatId == chatId && hasMessageSummary(request.resource.data);
+      allow update: if isChatMember(resource.data)
+        && request.resource.data.participantIds == resource.data.participantIds
+        && request.resource.data.get('chatId', chatId) == resource.data.get('chatId', chatId)
+        && (hasMessageSummary(request.resource.data) || ownReadMarker(resource.data, request.resource.data));
+      allow delete: if false;
     }
     match /messages/{messageId} {
-      allow read: if isSignedIn();
-      allow create: if isSignedIn() && request.auth.uid == request.resource.data.senderId;
+      allow get, list: if isSignedIn() && resource.data.chatId is string
+        && isChatMember(threadExistsForRead(resource.data.chatId).data);
+      allow create: if validMessageCreate();
       allow update, delete: if false;
+    }
+    match /avatarGenerationQuota/{uid} {
+      function validQuotaWrite() {
+        return isSignedIn() && request.auth.uid == uid
+          && request.resource.data.keys().hasOnly(['lastRequestAt'])
+          && request.resource.data.lastRequestAt == request.time;
+      }
+      allow create: if validQuotaWrite();
+      allow update: if validQuotaWrite() && request.time > resource.data.lastRequestAt + duration.value(60, 's');
+      allow read, delete: if false;
     }
   }
 }

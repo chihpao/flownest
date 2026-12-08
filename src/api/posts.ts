@@ -47,7 +47,7 @@ export async function postAchievement({ contentText, imageUrl = null, durationSe
 
   const displayName = authStore.user?.displayName ?? user.displayName ?? ''
   const email = authStore.user?.email ?? user.email ?? ''
-  const avatar = authStore.user?.photoURL ?? user.photoURL ?? ''
+  const avatar = authStore.avatarUrl || user.photoURL || ''
 
   if (displayName) payload.authorName = displayName
   if (avatar) payload.authorAvatar = avatar
