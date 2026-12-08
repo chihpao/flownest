@@ -110,14 +110,14 @@ async function requestJson<T, P extends Record<string, unknown> = Record<string,
 }
 
 export function generateEncouragement(payload: EncouragementRequest) {
-  return requestJson<EncouragementResponse>('/api/encouragement', {
+  return requestJson<EncouragementResponse>(import.meta.env.BASE_URL + 'api/encouragement', {
     locale: payload.locale,
     finishedEarly: payload.session?.finishedEarly === true,
   }, 13_000)
 }
 
 export function generateSupportImage(payload: ImageRequest) {
-  return requestJson<ImageResponse>('/api/encouragement-image', payload.session ? {
+  return requestJson<ImageResponse>(import.meta.env.BASE_URL + 'api/encouragement-image', payload.session ? {
     session: {
       minutesPlanned: 1,
       minutesActual: 1,

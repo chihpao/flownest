@@ -2,6 +2,8 @@
     "$schema": "https://openapi.vercel.sh/vercel.json",
     "rewrites": [
       { "source": "/api/(.*)", "destination": "/api/$1" },
+      { "source": "/flownest/api/:function(encouragement|encouragement-image|avatar)", "destination": "/api/:function" },
+      { "source": "/flownest/:path*", "destination": "/flownest/index.html" },
       { "source": "/(.*)", "destination": "/" }
     ]
   }

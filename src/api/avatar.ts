@@ -1,7 +1,7 @@
 import type { AvatarChoices } from '@/config/avatar'
 
 export async function generateAvatar(choices: AvatarChoices, idToken: string) {
-  const res = await fetch('/api/avatar', {
+  const res = await fetch(import.meta.env.BASE_URL + 'api/avatar', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + idToken },
     cache: 'no-store',

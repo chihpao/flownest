@@ -78,3 +78,25 @@ npm run preview
 - FlowNest Production API 透過原有 Firebase 專案驗證身分，再以 Firestore 伺服器時間對同一個帳戶做每分鐘一次的配額，通過才呼叫帳戶限定 Worker。圖像同享 Workers Free 額度。
 - 私訊維持既有兩人聊天與訊息資料路徑，Firebase 規則限制對話存取至正式成員。雲端專注紀錄保留原有格式，登入移轉採可重試的確定性紀錄 ID。沒有刪除或改寫既有雲端紀錄。
 - 使用 `firebase emulators:exec --project demo-flownest --only auth,firestore 'node test/firebase-emulator-check.mjs'` 測試隔離的合成帳戶與權限。前端瀏覽器測試 `test/run-flownest-auth-browser.sh` 也只允許 demo 專案，須先以合成環境變數編譯、安裝 Playwright/Pillow 和 headless Chromium。請勿指向正式資料庫。
+
+### Hosting FlowNest under `/flownest/`
+
+`npm run build` emits the original app at `dist/` plus a separately
+configured app at `dist/flownest/`. Keep both outputs in the same deployment.
+The root URL and root API routes remain supported. Vercel serves static files
+first; the mounted SPA has its own rewrite and service worker scope.
+
+If forwarding from an umbrella host, redirect exact `/flownest` to
+`/flownest/` while preserving the query. Only forward `/flownest/` and its
+descendants, keep the path/query on page and asset requests, and preserve
+method/body/Authorization for the three allowlisted API endpoints. The gateway
+must not cache authenticated API responses. Static files such as the manifest,
+worker script, icons and preset artwork must never receive the SPA shell.
+If desired the umbrella gateway can forward just the three API paths to the
+existing Vercel root `/api/<name>` rather than the equivalent mounted alias.
+
+Authorize the umbrella hostname in Firebase Authentication prior to launch.
+The Firebase project and Firestore data are unchanged; visitors must sign in
+again on the new hostname and guest history is local to the original origin.
+Other apps on the umbrella host share the browser security origin. Serve only
+trusted code there or use a separate FlowNest subdomain for origin isolation.

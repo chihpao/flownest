@@ -56,7 +56,7 @@ function presetEncouragement(session: FocusSessionContext, locale: string): Enco
 function presetImage(): SupportImageEntry {
   return {
     id: makeId(), prompt: '靜謐日出', model: PRESET_MODEL, createdAt: safeNow(),
-    imageBase64: '/images/focus-preset.svg', guidanceScale: 0, steps: 0, width: 960, height: 540
+    imageBase64: import.meta.env.BASE_URL + 'images/focus-preset.svg', guidanceScale: 0, steps: 0, width: 960, height: 540
   }
 }
 

@@ -1,7 +1,10 @@
-﻿import { defineConfig } from 'vite'
+import { defineConfig } from 'vite'
 import vue from '@vitejs/plugin-vue'
 import { fileURLToPath, URL } from 'node:url'
 import { VitePWA } from 'vite-plugin-pwa'
+
+const mounted = process.env.FLOWNEST_MOUNT_BUILD === '1'
+const base = mounted ? '/flownest/' : '/'
 
 const pwaManifest = {
   name: 'FlowNest 專注夥伴',
@@ -10,23 +13,23 @@ const pwaManifest = {
   theme_color: '#0f766e',
   background_color: '#ffffff',
   display: 'standalone',
-  scope: '/',
-  start_url: '/',
+  scope: base,
+  start_url: base,
   lang: 'zh-Hant',
   categories: ['productivity', 'lifestyle'],
   icons: [
     {
-      src: '/icons/icon-192x192.png',
+      src: base + 'icons/icon-192x192.png',
       sizes: '192x192',
       type: 'image/png'
     },
     {
-      src: '/icons/icon-512x512.png',
+      src: base + 'icons/icon-512x512.png',
       sizes: '512x512',
       type: 'image/png'
     },
     {
-      src: '/icons/icon-maskable-512.png',
+      src: base + 'icons/icon-maskable-512.png',
       sizes: '512x512',
       type: 'image/png',
       purpose: 'any maskable'
@@ -37,10 +40,10 @@ const pwaManifest = {
       name: '開始專注計時',
       short_name: '計時器',
       description: '立刻展開下一段專注時段。',
-      url: '/timer',
+      url: base + 'timer',
       icons: [
         {
-          src: '/icons/icon-192x192.png',
+          src: base + 'icons/icon-192x192.png',
           sizes: '192x192',
           type: 'image/png'
         }
@@ -50,10 +53,10 @@ const pwaManifest = {
       name: '社群動態牆',
       short_name: '動態牆',
       description: '看看 FlowNest 社群的最新分享。',
-      url: '/wall',
+      url: base + 'wall',
       icons: [
         {
-          src: '/icons/icon-192x192.png',
+          src: base + 'icons/icon-192x192.png',
           sizes: '192x192',
           type: 'image/png'
         }
@@ -63,7 +66,7 @@ const pwaManifest = {
 }
 
 export default defineConfig({
-  base: '/',
+  base,
   plugins: [
     vue(),
     VitePWA({
@@ -80,7 +83,7 @@ export default defineConfig({
         globPatterns: ['**/*.{js,css,html,svg,png,ico,webp,woff2}'],
         cleanupOutdatedCaches: true,
         navigateFallback: 'index.html',
-        navigateFallbackDenylist: [/^\/api/],
+        navigateFallbackDenylist: [new RegExp(`^${base}api(?:/|$)`)],
         clientsClaim: true
       },
       devOptions: {
@@ -96,9 +99,9 @@ export default defineConfig({
     }
   },
   build: {
-    outDir: 'dist',
+    outDir: mounted ? 'dist/flownest' : 'dist',
     assetsDir: 'assets',
-    sourcemap: true,
+    sourcemap: !mounted,
     emptyOutDir: true,
     chunkSizeWarningLimit: 1200,
     rollupOptions: {
