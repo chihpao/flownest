@@ -11,6 +11,11 @@ function resetDial(event: PointerEvent) {
   surface.style.removeProperty('--poster-y')
   surface.style.removeProperty('--poster-x')
 }
+function touchDial(event: PointerEvent) {
+  if (event.pointerType !== 'touch') return
+  const surface = event.currentTarget as HTMLElement
+  surface.toggleAttribute('data-art-touch',event.type === 'pointerdown')
+}
 </script>
 
 <template>
@@ -36,7 +41,7 @@ function resetDial(event: PointerEvent) {
             </router-link>
           </div>
 
-          <div class="focus-print" aria-hidden="true" @pointermove.passive="followDial" @pointerleave="resetDial">
+          <div class="focus-print" aria-hidden="true" @pointermove.passive="followDial" @pointerleave="resetDial" @pointerdown.passive="touchDial" @pointerup.passive="touchDial" @pointercancel.passive="touchDial">
           <svg class="focus-dial" viewBox="0 0 460 460">
             <circle cx="230" cy="230" r="214" fill="#dbebd9"/>
             <circle cx="230" cy="230" r="185" fill="#f6f4e9" stroke="#174538" stroke-width="1"/>
@@ -69,8 +74,8 @@ function resetDial(event: PointerEvent) {
 .focus-print { justify-self:center; max-width:100%; }
 .focus-dial { display:block; transition:transform .24s ease; }
 .focus-print:hover .focus-dial { transform:perspective(680px) rotateY(var(--poster-y,0deg)) rotateX(var(--poster-x,0deg)); }
-.focus-print:active .focus-dial { transform:scale(.985); }
+.focus-print[data-art-touch] .focus-dial { transform:scale(.985); }
 .focus-pulse { transform-origin:230px 230px; animation: dial-pulse 1.9s ease-in-out 2; opacity:.48; }
 @keyframes dial-pulse { 45% { opacity:.86; transform:scale(1.16); } }
-@media (prefers-reduced-motion: reduce) { .focus-pulse { animation:none; } .focus-print:hover .focus-dial,.focus-print:active .focus-dial { transform:none; transition:none; } }
+@media (prefers-reduced-motion: reduce) { .focus-pulse { animation:none; } .focus-print:hover .focus-dial,.focus-print[data-art-touch] .focus-dial { transform:none; transition:none; } }
 </style>
