@@ -1,5 +1,5 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node'
-import { getVercelOidcToken } from '@vercel/oidc'
+import { getVercelOidcTokenSync } from '@vercel/oidc'
 
 const MODEL = 'nvidia/nemotron-3.5-lightning-free'
 const GATEWAY = 'https://ai-gateway.vercel.sh/v1'
@@ -41,9 +41,9 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   }
   let oidc: string
   try {
-    oidc = await getVercelOidcToken()
+    oidc = getVercelOidcTokenSync()
   } catch {
-    return res.status(503).json({ error: 'AI gateway unavailable.' })
+    return res.status(503).json({ error: 'AI gateway unavailable.', code: 'gateway_credentials_unavailable' })
   }
 
   // Only these two choices affect the provider input. Never send titles,
@@ -67,7 +67,6 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       signal: AbortSignal.timeout(5500),
       body: JSON.stringify({
         model: MODEL,
-        reasoning: { enabled: false },
         max_tokens: 160,
         temperature: 0.7,
         messages: [
@@ -82,7 +81,12 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     })
     if (!response.ok) {
       console.warn('FlowNest encouragement gateway status', response.status)
-      return res.status(response.status === 429 ? 429 : 503).json({ error: 'AI gateway unavailable.' })
+      const code = response.status === 401 || response.status === 403
+        ? 'gateway_authorization_rejected'
+        : response.status === 402 || response.status === 429
+          ? 'gateway_quota_unavailable'
+          : response.status === 400 ? 'gateway_request_rejected' : 'gateway_upstream_unavailable'
+      return res.status(response.status === 429 ? 429 : 503).json({ error: 'AI gateway unavailable.', code })
     }
     const result = await response.json()
     const raw = result?.choices?.[0]?.message?.content
@@ -99,7 +103,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       timings: { durationMs: Date.now() - now }
     })
   } catch {
-    return res.status(503).json({ error: 'AI gateway unavailable.' })
+    return res.status(503).json({ error: 'AI gateway unavailable.', code: 'gateway_connection_unavailable' })
   } finally {
     active--
   }

@@ -43,9 +43,8 @@ export function setupPWA() {
     },
     onRegisterError(error) {
       console.error('Service worker registration failed', error)
-      toast.error('離線支援啟用失敗。', {
-        description: error instanceof Error ? error.message : String(error)
-      })
+      // The browser can disable service workers (e.g. private browsing).
+      // This must not surface as an app-wide failure on every page.
     }
   })
 }
