@@ -31,7 +31,7 @@
           <p class="text-sm text-slate-500">完成專注後，這裡會出現一張專屬靈感圖。</p>
         </template>
       </div>
-      <figcaption v-if="latest && !store.imageLoading" class="text-xs text-slate-600">{{ latest.model === 'flownest-preset' ? 'AI 暫時無法使用，已顯示內建插畫。' : 'AI 產生' }}</figcaption>
+      <figcaption v-if="latest && !store.imageLoading" class="text-xs text-slate-600">{{ latest.model === 'flownest-preset' ? '內建插畫，非 AI 產生。' : 'AI 產生' }}</figcaption>
     </figure>
 
     <div class="flex flex-wrap items-center gap-3">
@@ -41,9 +41,9 @@
         :disabled="!store.hasSessionContext || store.imageLoading"
         @click="regenerate"
       >
-        重新生成
+        產生 AI 插畫
       </button>
-      <p class="text-xs text-slate-400">圖像會根據任務標題、時長與專注意圖自動調整風格。</p>
+      <p class="text-xs text-slate-400">按下才會請求生成。任務標題、時長和筆記不會傳給 AI。</p>
     </div>
 
     <p v-if="store.imageError" class="text-xs text-rose-500">{{ store.imageError }}</p>

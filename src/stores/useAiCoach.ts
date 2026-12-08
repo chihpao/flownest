@@ -231,9 +231,8 @@ export const useAiCoach = defineStore('aiCoach', {
         return entry
       } catch (error: any) {
         if (payload.session) {
-          const entry = presetImage()
-          this.upsertSupportImage(entry)
-          return entry
+          this.imageError = 'AI 插畫暫時無法產生，可以繼續使用目前的插畫。'
+          return
         }
         this.imageError = resolveAiErrorMessage(error, 'image')
         throw error
@@ -246,10 +245,8 @@ export const useAiCoach = defineStore('aiCoach', {
       this.init()
       this.setSessionContext(context)
       const locale = options.locale ?? 'zh'
-      await Promise.allSettled([
-        this.requestEncouragement({ session: context, locale }),
-        this.requestSupportImage({ session: context })
-      ])
+      this.upsertSupportImage(presetImage())
+      await this.requestEncouragement({ session: context, locale })
     },
 
     async regenerateEncouragement(options: { locale?: string } = {}) {

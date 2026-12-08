@@ -123,5 +123,5 @@ export function generateSupportImage(payload: ImageRequest) {
       minutesActual: 1,
       finishedEarly: payload.session.finishedEarly === true,
     },
-  } : payload as unknown as Record<string, unknown>, payload.session ? 5500 : 30000)
+  } : payload as unknown as Record<string, unknown>, 20000)
 }
