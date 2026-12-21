@@ -1,11 +1,11 @@
 # AGENTS.md — flownest
 
-> 繼承上層 [../AGENTS.md](../AGENTS.md) 的繁體中文、誠實與安全原則；本檔補充本專案專屬邊界。
+> 繼承上層 [../../AGENTS.md](../../AGENTS.md) 的繁體中文、誠實與安全原則；本檔補充本專案專屬邊界。
 
 ## 專案快照
 - 名稱：FlowNest（輕量專注計時器）
 - 技術棧：Vue 3、TypeScript、Three.js / Vanta、Pinia、Vue Router、Tailwind CSS、Firebase（含 Firestore Rules）、Vite PWA
-- 部署與狀態：Vercel 正式站 `https://flownest-phi.vercel.app/`（`../PROJECTS.md` 標記為暫留維護來源）；Git 分支含 `main`、`v2`、`fix/bgm-labels-2026-12-08`
+- 部署與狀態：Vercel 正式站 `https://flownest-phi.vercel.app/`（`../../../PROJECTS.md` 標記為暫留維護來源）；Git 分支含 `main`、`v2`、`fix/bgm-labels-2026-12-08`
 
 ## 核心目錄與入口
 - `src/`：Vue 3 前端原始碼（Three.js 呼吸球與計時介面）
@@ -27,4 +27,4 @@ npm run preview   # vite preview
 - **嚴禁暴露環境秘密**：切勿讀取並外流 `.env.local` 中的 API 金鑰或憑證。
 
 ## 上層同步提醒
-- 若重啟積極開發、重新部署或決定封存，同步更新 `../PROJECTS.md`。
+- 若重啟積極開發、重新部署或決定封存，同步更新 `../../../PROJECTS.md`。
