@@ -11,11 +11,9 @@ const props = defineProps<{
   data: PieSlice[]
 }>()
 
-const palette = ['#34d399', '#22d3ee', '#a855f7', '#f97316', '#38bdf8', '#facc15']
+const palette = ['#0F5E4D', '#2D8A76', '#64A899', '#C59B5F', '#7D8F88', '#A3B3AC']
 
-const total = computed(() => {
-  return props.data.reduce((sum, item) => sum + Math.max(0, item.value), 0)
-})
+const total = computed(() => props.data.reduce((sum, item) => sum + Math.max(0, item.value), 0))
 
 const slices = computed(() => {
   const totalValue = total.value || 1
@@ -37,7 +35,7 @@ const slices = computed(() => {
 
 const gradient = computed(() => {
   if (!slices.value.length || total.value === 0) {
-    return 'radial-gradient(circle at center, rgba(16, 185, 129, 0.3) 0%, rgba(16, 185, 129, 0.15) 70%, rgba(16, 185, 129, 0.05) 100%)'
+    return 'radial-gradient(circle at center, #EAF4F0 0%, #E5E7E2 100%)'
   }
   const stops = slices.value.map((slice) => {
     const start = `${(slice.start * 100).toFixed(2)}%`
@@ -49,15 +47,20 @@ const gradient = computed(() => {
 </script>
 
 <template>
-  <div class="flex flex-col gap-4 rounded-3xl border border-emerald-100 bg-white/95 p-6 shadow-lg shadow-emerald-100/40">
-    <div class="mx-auto h-40 w-40 rounded-full" :style="{ backgroundImage: gradient }"></div>
-    <ul class="space-y-2 text-sm text-slate-600">
-      <li v-for="slice in slices" :key="slice.label" class="flex items-center gap-3">
-        <span class="inline-flex h-3 w-3 rounded-full" :style="{ backgroundColor: slice.color }"></span>
-        <span class="flex-1">{{ slice.label }}</span>
-        <span class="font-medium text-slate-800">{{ (slice.ratio * 100).toFixed(0) }}%</span>
-      </li>
-      <li v-if="!slices.length || total === 0" class="text-xs text-slate-400">尚無資料</li>
-    </ul>
+  <div class="paper-card flex flex-col gap-5 p-6">
+    <header class="text-sm font-semibold text-paper-ink">時長分布比例</header>
+    <div class="flex flex-col items-center gap-6 sm:flex-row">
+      <div class="relative h-36 w-36 shrink-0 rounded-full" :style="{ backgroundImage: gradient }">
+        <div class="absolute inset-[22%] rounded-full bg-paper-surface" aria-hidden="true" />
+      </div>
+      <ul class="w-full flex-1 space-y-2.5 text-sm text-paper-secondary">
+        <li v-for="slice in slices" :key="slice.label" class="flex items-center gap-3">
+          <span class="inline-flex h-2.5 w-2.5 shrink-0 rounded-full" :style="{ backgroundColor: slice.color }" />
+          <span class="flex-1 truncate">{{ slice.label }}</span>
+          <span class="font-semibold text-paper-ink tabular-nums">{{ (slice.ratio * 100).toFixed(0) }}%</span>
+        </li>
+        <li v-if="!slices.length || total === 0" class="text-xs text-paper-subtle">尚無資料</li>
+      </ul>
+    </div>
   </div>
 </template>

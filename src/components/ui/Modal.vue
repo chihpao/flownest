@@ -29,9 +29,7 @@ function emitClose() {
 
 function handleBackdropClick(event: MouseEvent) {
   if (!props.closeOnBackdrop) return
-  if (event.target === overlayRef.value) {
-    emitClose()
-  }
+  if (event.target === overlayRef.value) emitClose()
 }
 
 function trapFocus(event: KeyboardEvent) {
@@ -44,11 +42,9 @@ function trapFocus(event: KeyboardEvent) {
     panelRef.value.focus()
     return
   }
-
   const first = focusables[0]
   const last = focusables[focusables.length - 1]
   const active = document.activeElement as HTMLElement | null
-
   if (event.shiftKey && active === first) {
     event.preventDefault()
     last.focus()
@@ -64,9 +60,7 @@ function handleKeydown(event: KeyboardEvent) {
     emitClose()
     return
   }
-  if (event.key === 'Tab') {
-    trapFocus(event)
-  }
+  if (event.key === 'Tab') trapFocus(event)
 }
 
 function lockBodyScroll() {
@@ -83,12 +77,10 @@ watch(
   () => props.open,
   (value) => {
     if (!isClient) return
-
     if (value) {
       previouslyFocused.value = document.activeElement as HTMLElement | null
       document.addEventListener('keydown', handleKeydown)
       lockBodyScroll()
-
       nextTick(() => {
         if (!panelRef.value) return
         const initial = panelRef.value.querySelector<HTMLElement>('[data-autofocus]')
@@ -117,34 +109,34 @@ onBeforeUnmount(() => {
       <div
         v-if="open"
         ref="overlayRef"
-        class="fixed inset-0 z-[1000] flex bg-ink-900/30 px-4 py-6 backdrop-blur-sm sm:px-6"
+        class="fixed inset-0 z-[1000] flex justify-center bg-[#07110E]/45 px-4 py-6 backdrop-blur-sm sm:px-6"
         :class="alignmentClass"
         @click="handleBackdropClick"
       >
         <Transition name="modal-panel" appear>
           <div
             ref="panelRef"
-            class="relative w-full max-w-lg rounded-2xl border border-ink-200/70 bg-white p-6 shadow-soft outline-none"
+            class="relative w-full max-w-lg rounded-2xl border border-paper-line bg-paper-surface p-6 shadow-float outline-none"
             role="dialog"
             aria-modal="true"
             tabindex="-1"
           >
             <button
               type="button"
-              class="absolute right-4 top-4 text-ink-400 transition hover:text-ink-600 focus-visible:ring-brand-200"
-              aria-label="Close modal"
+              class="absolute right-4 top-4 inline-flex h-8 w-8 items-center justify-center rounded-full text-paper-subtle transition hover:bg-paper-muted hover:text-paper-ink"
+              aria-label="關閉視窗"
               @click="emitClose"
             >
-              <svg class="h-5 w-5" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8">
+              <svg class="h-4 w-4" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8">
                 <path stroke-linecap="round" d="M5 5l10 10M15 5 5 15" />
               </svg>
             </button>
 
             <div class="space-y-4">
-              <header v-if="$slots.header" class="pr-8 text-lg font-semibold text-ink-800">
+              <header v-if="$slots.header" class="pr-8 text-lg font-semibold text-paper-ink">
                 <slot name="header" />
               </header>
-              <section class="text-sm text-ink-600">
+              <section class="text-sm text-paper-secondary">
                 <slot />
               </section>
               <footer v-if="$slots.footer" class="pt-2">
@@ -171,12 +163,12 @@ onBeforeUnmount(() => {
 
 .modal-panel-enter-active,
 .modal-panel-leave-active {
-  transition: opacity 0.28s ease, transform 0.28s ease;
+  transition: opacity 0.24s ease, transform 0.24s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .modal-panel-enter-from,
 .modal-panel-leave-to {
   opacity: 0;
-  transform: translateY(12px) scale(0.98);
+  transform: translateY(10px) scale(0.985);
 }
 </style>

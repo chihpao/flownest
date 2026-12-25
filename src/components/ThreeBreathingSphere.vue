@@ -1,601 +1,826 @@
-<!-- cspell:ignore highp mediump metalness clearcoat hemi -->
 <script setup lang="ts">
-import { nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
-import LoadingOverlay from '@/components/LoadingOverlay.vue'
+import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { loadThree } from '@/utils/loadThree'
+import { getSpherePalette, type SpherePalette } from '@/config/spherePalettes'
 import type * as THREEType from 'three'
 
-type ThreeModule = typeof THREEType
+export type BreathPhase = 'inhale' | 'hold' | 'exhale' | 'rest'
 
-let THREE!: ThreeModule
+const props = withDefaults(defineProps<{
+  paletteIndex?: number
+  paused?: boolean
+  interactive?: boolean
+  reducedMotion?: boolean
+}>(), {
+  paletteIndex: 0,
+  paused: false,
+  interactive: true,
+  reducedMotion: undefined,
+})
 
-const container = ref<HTMLDivElement | null>(null)
+const emit = defineEmits<{
+  (e: 'breath-change', phase: BreathPhase): void
+  (e: 'sphere-click'): void
+}>()
+
+const rootEl = ref<HTMLDivElement | null>(null)
+const canvasHost = ref<HTMLDivElement | null>(null)
 const isLoading = ref(true)
-const loadError = ref<string | null>(null)
+const useCssFallback = ref(false)
 
-const props = defineProps<{ paletteIndex?: number }>()
-let desiredFilterIndex = typeof props.paletteIndex === 'number' ? props.paletteIndex : 0
-let rendererReady = false
+const activePalette = computed<SpherePalette>(() => getSpherePalette(props.paletteIndex))
 
-watch(() => props.paletteIndex, (value) => {
-  const total = FILTER_PRESETS.length || 1
-  const normalized = ((Math.round(typeof value === 'number' ? value : 0) % total) + total) % total
-  desiredFilterIndex = normalized
-  if (rendererReady) {
-    applyFilter(normalized)
-    applyPalette(normalized)
+const fallbackOrbStyle = computed(() => {
+  const p = activePalette.value
+  return {
+    background: `radial-gradient(circle at 34% 30%, ${p.core} 0%, ${p.sphere} 42%, ${p.emissive} 78%, rgba(7,17,14,0.6) 100%)`,
+    boxShadow: `0 0 64px ${p.glow}, inset 0 -18px 40px rgba(7, 17, 14, 0.45), inset 0 12px 26px rgba(255, 255, 255, 0.35)`,
   }
 })
 
-// three.js ?件
+type ThreeModule = typeof THREEType
+let THREE: ThreeModule | null = null
+
 let renderer: THREEType.WebGLRenderer | null = null
 let scene: THREEType.Scene | null = null
 let camera: THREEType.PerspectiveCamera | null = null
+let orbGroup: THREEType.Group | null = null
 let mainSphere: THREEType.Mesh<THREEType.SphereGeometry, THREEType.MeshPhysicalMaterial> | null = null
-let breathingLight: THREEType.PointLight | null = null
-let zenLight: THREEType.PointLight | null = null
-
-// 粒? / ?塵
+let innerCore: THREEType.Mesh<THREEType.SphereGeometry, THREEType.ShaderMaterial> | null = null
+let haloRing: THREEType.Mesh<THREEType.TorusGeometry, THREEType.MeshBasicMaterial> | null = null
+let keyLight: THREEType.DirectionalLight | null = null
+let rimLight: THREEType.DirectionalLight | null = null
+let breathLight: THREEType.PointLight | null = null
 let floatingParticles: THREEType.Points<THREEType.BufferGeometry, THREEType.ShaderMaterial> | null = null
 let cosmicDust: THREEType.Points<THREEType.BufferGeometry, THREEType.PointsMaterial> | null = null
+let alphaTexture: THREEType.Texture | null = null
 
-// ?畫?制
-let raf = 0
-let startTime = 0
+// Target & current palette colors for smooth GPU-friendly transitions
+let targetSphereColor: THREEType.Color | null = null
+let targetEmissiveColor: THREEType.Color | null = null
+let targetCoreColor: THREEType.Color | null = null
+let targetParticleColor: THREEType.Color | null = null
+let targetKeyColor: THREEType.Color | null = null
+let targetRimColor: THREEType.Color | null = null
 
-// 滑?互?（容?座標? -1~1?
-const mousePos = { x: 0, y: 0 }
+let rafId = 0
+let lastFrameMs = 0
+let elapsedBreathSec = 0
+let elapsedDriftSec = 0
+let currentBreathPhase: BreathPhase = 'inhale'
+let isVisibleOnScreen = true
+let isDocVisible = true
+let systemReducedMotion = false
+let contextLost = false
+let disposed = false
+
+// Pointer parallax + drag rotation state
+const hoverTarget = { x: 0, y: 0 }
+const hoverCurrent = { x: 0, y: 0 }
+const dragTarget = { x: 0, y: 0 }
+const dragCurrent = { x: 0, y: 0 }
+let pointerDown = false
+let pointerDragged = false
+let pointerId: number | null = null
+let downX = 0
+let downY = 0
+let lastX = 0
+let lastY = 0
+let dragAxis: 'none' | 'horizontal' | 'vertical' = 'none'
 
 let resizeObserver: ResizeObserver | null = null
+let intersectionObserver: IntersectionObserver | null = null
+let reducedMotionQuery: MediaQueryList | null = null
 
-function updateRendererSize() {
-  if (!renderer || !camera || !container.value) return
-  const width = container.value.clientWidth
-  if (!width) return
-  const dpr = Math.min(window.devicePixelRatio, 2)
-  renderer.setPixelRatio(dpr)
-  renderer.setSize(width, width, false)
-  camera.aspect = 1
-  camera.updateProjectionMatrix()
+function isReduced(): boolean {
+  return props.reducedMotion ?? systemReducedMotion
 }
 
-const FILTER_PRESETS = [
-  'none',
-  'hue-rotate(48deg) saturate(1.08)',
-  'hue-rotate(120deg) saturate(1.04)',
-  'hue-rotate(200deg) saturate(1.15)',
-  'hue-rotate(310deg) saturate(1.12)'
-]
-
-const COLOR_PRESETS = [
-  {
-    background: '#dff3f6',
-    fog: '#dff9f6',
-    sphere: '#88f0d6',
-    emissive: '#38bdf8',
-    lightHue: 0.35,
-    lightSpread: 0.04,
-    zenHue: 0.42,
-    zenSpread: 0.06
-  },
-  {
-    background: '#f1f3ff',
-    fog: '#e4e8ff',
-    sphere: '#a5b4fc',
-    emissive: '#60a5fa',
-    lightHue: 0.58,
-    lightSpread: 0.05,
-    zenHue: 0.68,
-    zenSpread: 0.07
-  },
-  {
-    background: '#f5f0ff',
-    fog: '#ece4ff',
-    sphere: '#d8b4fe',
-    emissive: '#f472b6',
-    lightHue: 0.78,
-    lightSpread: 0.05,
-    zenHue: 0.88,
-    zenSpread: 0.07
-  },
-  {
-    background: '#f0fdfa',
-    fog: '#d1fae5',
-    sphere: '#6ee7b7',
-    emissive: '#22d3ee',
-    lightHue: 0.32,
-    lightSpread: 0.05,
-    zenHue: 0.46,
-    zenSpread: 0.06
-  },
-  {
-    background: '#fef7ed',
-    fog: '#fde8d1',
-    sphere: '#fcd34d',
-    emissive: '#fb7185',
-    lightHue: 0.08,
-    lightSpread: 0.05,
-    zenHue: 0.14,
-    zenSpread: 0.06
-  }
-]
-
-const paletteState = {
-  lightHue: 0.35,
-  lightSpread: 0.04,
-  zenHue: 0.42,
-  zenSpread: 0.06
+function setTargetPalette(index?: number) {
+  if (!THREE) return
+  const p = getSpherePalette(index)
+  targetSphereColor = new THREE.Color(p.sphere)
+  targetEmissiveColor = new THREE.Color(p.emissive)
+  targetCoreColor = new THREE.Color(p.core)
+  targetParticleColor = new THREE.Color(p.particle)
+  targetKeyColor = new THREE.Color(p.keyLight)
+  targetRimColor = new THREE.Color(p.rimLight)
 }
 
-function applyFilter(value: number) {
-  const total = FILTER_PRESETS.length || 1
-  const normalized = ((Math.round(value) % total) + total) % total
-  desiredFilterIndex = normalized
-  if (renderer && renderer.domElement) {
-    renderer.domElement.style.filter = FILTER_PRESETS[normalized]
-    if (!renderer.domElement.style.transition?.includes('filter')) {
-      renderer.domElement.style.transition = (renderer.domElement.style.transition ? renderer.domElement.style.transition + ', ' : '') + 'filter 0.6s ease'
-    }
+function applyPaletteImmediate() {
+  if (
+    !targetSphereColor ||
+    !targetEmissiveColor ||
+    !targetCoreColor ||
+    !targetParticleColor ||
+    !targetKeyColor ||
+    !targetRimColor
+  ) {
+    return
   }
+  if (mainSphere) {
+    mainSphere.material.color.copy(targetSphereColor)
+    mainSphere.material.emissive.copy(targetEmissiveColor)
+  }
+  if (innerCore) {
+    innerCore.material.uniforms.uColor.value.copy(targetCoreColor)
+  }
+  if (haloRing) {
+    haloRing.material.color.copy(targetParticleColor)
+  }
+  if (floatingParticles) {
+    floatingParticles.material.uniforms.uColor.value.copy(targetParticleColor)
+  }
+  if (cosmicDust) {
+    cosmicDust.material.color.copy(targetParticleColor)
+  }
+  if (keyLight) keyLight.color.copy(targetKeyColor)
+  if (rimLight) rimLight.color.copy(targetRimColor)
+  if (breathLight) breathLight.color.copy(targetCoreColor)
 }
 
-function applyPalette(value: number) {
-  const total = COLOR_PRESETS.length || 1
-  const normalized = ((Math.round(value) % total) + total) % total
-  const palette = COLOR_PRESETS[normalized]
-  paletteState.lightHue = palette.lightHue
-  paletteState.lightSpread = palette.lightSpread
-  paletteState.zenHue = palette.zenHue
-  paletteState.zenSpread = palette.zenSpread
-
-  if (renderer) {
-    renderer.setClearColor(palette.background, 1)
+function computeBreath(t: number): { intensity: number; phase: BreathPhase } {
+  const cycle = 8.0
+  const p = ((t % cycle) + cycle) % cycle / cycle
+  if (p < 0.4) {
+    const k = p / 0.4
+    return { intensity: 0.5 * (1 - Math.cos(Math.PI * k)), phase: 'inhale' }
   }
-  if (scene && scene.fog) {
-    scene.fog.color.set(palette.fog)
+  if (p < 0.5) {
+    return { intensity: 1.0, phase: 'hold' }
   }
-  if (mainSphere && mainSphere.material) {
-    mainSphere.material.color.set(palette.sphere)
-    mainSphere.material.emissive.set(palette.emissive)
+  if (p < 0.9) {
+    const k = (p - 0.5) / 0.4
+    return { intensity: 1 - 0.5 * (1 - Math.cos(Math.PI * k)), phase: 'exhale' }
   }
+  return { intensity: 0.0, phase: 'rest' }
 }
 
-function handleMouseMove (event: MouseEvent) {
-  const el = container.value
-  if (!el) return
-  const rect = el.getBoundingClientRect()
-  mousePos.x = ((event.clientX - rect.left) / rect.width) * 2 - 1
-  mousePos.y = -((event.clientY - rect.top) / rect.height) * 2 + 1
-}
-
-/** ???形 Alpha 紋?（給 PointsMaterial ??alphaMap?*/
-function makeCircleAlphaTexture(size = 64): THREEType.Texture {
+function makeSoftDotTexture(ThreeRef: ThreeModule, size = 64): THREEType.Texture {
   const canvas = document.createElement('canvas')
   canvas.width = canvas.height = size
   const ctx = canvas.getContext('2d')!
-  ctx.clearRect(0, 0, size, size)
-
   const r = size / 2
   const g = ctx.createRadialGradient(r, r, 0, r, r, r)
-  // 中央亮、???：??發????
   g.addColorStop(0.0, 'rgba(255,255,255,1)')
-  g.addColorStop(0.5, 'rgba(255,255,255,0.7)')
+  g.addColorStop(0.45, 'rgba(255,255,255,0.65)')
   g.addColorStop(1.0, 'rgba(255,255,255,0)')
-
   ctx.fillStyle = g
   ctx.beginPath()
   ctx.arc(r, r, r, 0, Math.PI * 2)
   ctx.fill()
-
-  const tex = new THREE.CanvasTexture(canvas)
-  tex.wrapS = tex.wrapT = THREE.ClampToEdgeWrapping
-  tex.minFilter = THREE.LinearFilter
-  tex.magFilter = THREE.LinearFilter
+  const tex = new ThreeRef.CanvasTexture(canvas)
+  tex.minFilter = ThreeRef.LinearFilter
+  tex.magFilter = ThreeRef.LinearFilter
+  tex.wrapS = tex.wrapT = ThreeRef.ClampToEdgeWrapping
   return tex
 }
 
-/** 漂浮粒?（發?????自?Shader ??點? */
-function createFloatingParticles(sceneRef: THREEType.Scene) {
-  const COUNT = 1200 // Particle count for floating points
-  const positions = new Float32Array(COUNT * 3)
-  const colors = new Float32Array(COUNT * 3)
-  const sizes = new Float32Array(COUNT)
-  const randoms = new Float32Array(COUNT)
+function createSceneObjects(ThreeRef: ThreeModule, sceneRef: THREEType.Scene, isMobile: boolean) {
+  const segs = isMobile ? 40 : 56
+  const particleCount = isMobile ? 340 : 680
+  const dustCount = isMobile ? 200 : 380
+  const palette = getSpherePalette(props.paletteIndex)
 
-  for (let i = 0; i < COUNT; i++) {
-    const i3 = i * 3
-    // ????殼??? 1.0~3.0）???
-    const radius = 1.0 + Math.random() * 2.0
-    const theta = Math.random() * Math.PI * 2
-    const phi = Math.acos(2 * Math.random() - 1)
-    positions[i3] = radius * Math.sin(phi) * Math.cos(theta)
-    positions[i3 + 1] = radius * Math.sin(phi) * Math.sin(theta)
-    positions[i3 + 2] = radius * Math.cos(phi)
+  orbGroup = new ThreeRef.Group()
+  sceneRef.add(orbGroup)
 
-    // 綠色主調（H??.33?
-    const h = 0.33 + (Math.random() - 0.5) * 0.05
-    const s = 0.7 + Math.random() * 0.2
-    const l = 0.5 + Math.random() * 0.2
-    const c = new THREE.Color().setHSL(h, s, l)
-    colors[i3] = c.r
-    colors[i3 + 1] = c.g
-    colors[i3 + 2] = c.b
+  // Outer translucent jade/glass orb
+  const sphereGeo = new ThreeRef.SphereGeometry(2.12, segs, segs)
+  const sphereMat = new ThreeRef.MeshPhysicalMaterial({
+    color: new ThreeRef.Color(palette.sphere),
+    emissive: new ThreeRef.Color(palette.emissive),
+    emissiveIntensity: 0.34,
+    roughness: 0.18,
+    metalness: 0.1,
+    clearcoat: 1.0,
+    clearcoatRoughness: 0.14,
+    transparent: true,
+    opacity: 0.84,
+  })
+  mainSphere = new ThreeRef.Mesh(sphereGeo, sphereMat)
+  orbGroup.add(mainSphere)
 
-    sizes[i] = Math.random() * 4 + 2
-    randoms[i] = Math.random()
-  }
-
-  const geo = new THREE.BufferGeometry()
-  geo.setAttribute('position', new THREE.BufferAttribute(positions, 3))
-  geo.setAttribute('color', new THREE.BufferAttribute(colors, 3))
-  geo.setAttribute('size', new THREE.BufferAttribute(sizes, 1))
-  geo.setAttribute('random', new THREE.BufferAttribute(randoms, 1))
-
-  const material = new THREE.ShaderMaterial({
+  // Inner soft luminous Fresnel core
+  const coreGeo = new ThreeRef.SphereGeometry(1.52, isMobile ? 24 : 32, isMobile ? 24 : 32)
+  const coreMat = new ThreeRef.ShaderMaterial({
     uniforms: {
-      time: { value: 0 },
-      breathPhase: { value: 0 },
-      mouseInfluence: { value: new THREE.Vector2(0, 0) }
+      uColor: { value: new ThreeRef.Color(palette.core) },
+      uIntensity: { value: 0.5 },
     },
     vertexShader: `
-      precision highp float;
-      precision highp int;
-      
-      attribute float size;
-      attribute vec3 color;
-      attribute float random;
-      
-      varying vec3 vColor;
-      varying float vAlpha;
-      
-      uniform float time;
-      uniform float breathPhase;
-      uniform vec2 mouseInfluence;
-
+      varying vec3 vNormal;
+      varying vec3 vViewDir;
       void main() {
-        vColor = color;
-        vec3 pos = position;
-
-        float breathScale = 1.0 + breathPhase * 0.25;
-        pos *= breathScale;
-
-        pos.x += sin(time * 0.45 + random * 10.0) * 0.18;
-        pos.y += cos(time * 0.60 + random * 15.0) * 0.14;
-        pos.z += sin(time * 0.30 + random *  8.0) * 0.10;
-
-        float m = length(mouseInfluence);
-        pos.xy += mouseInfluence * 0.25 * exp(-m * 2.0);
-
-        vec4 mv = modelViewMatrix * vec4(pos, 1.0);
-        gl_PointSize = size * (380.0 / -mv.z);
-        gl_Position = projectionMatrix * mv;
-
-        float pulse = sin(time * 2.0 + random * 20.0) * 0.5 + 0.5;
-        float b = breathPhase * 0.6 + 0.2;
-        vAlpha = b * (0.30 + pulse * 0.50);
+        vec4 mvPos = modelViewMatrix * vec4(position, 1.0);
+        vNormal = normalize(normalMatrix * normal);
+        vViewDir = normalize(-mvPos.xyz);
+        gl_Position = projectionMatrix * mvPos;
       }
     `,
     fragmentShader: `
-      precision highp float;
-      precision highp int;
-      
-      varying vec3 vColor;
-      varying float vAlpha;
+      precision mediump float;
+      uniform vec3 uColor;
+      uniform float uIntensity;
+      varying vec3 vNormal;
+      varying vec3 vViewDir;
+      void main() {
+        float ndotv = clamp(dot(vNormal, vViewDir), 0.0, 1.0);
+        float core = pow(ndotv, 1.5);
+        float rim = pow(1.0 - ndotv, 2.2) * 0.55;
+        float alpha = (core * 0.52 + rim) * (0.65 + uIntensity * 0.45);
+        gl_FragColor = vec4(uColor, alpha);
+      }
+    `,
+    transparent: true,
+    blending: ThreeRef.AdditiveBlending,
+    depthWrite: false,
+  })
+  innerCore = new ThreeRef.Mesh(coreGeo, coreMat)
+  orbGroup.add(innerCore)
 
+  // Subtle orbital halo ring
+  const ringGeo = new ThreeRef.TorusGeometry(2.48, 0.012, 12, isMobile ? 72 : 112)
+  const ringMat = new ThreeRef.MeshBasicMaterial({
+    color: new ThreeRef.Color(palette.particle),
+    transparent: true,
+    opacity: 0.28,
+    blending: ThreeRef.AdditiveBlending,
+    depthWrite: false,
+  })
+  haloRing = new ThreeRef.Mesh(ringGeo, ringMat)
+  haloRing.rotation.x = Math.PI * 0.42
+  haloRing.rotation.y = Math.PI * 0.14
+  orbGroup.add(haloRing)
+
+  // Floating breath-synced shader particles
+  const pPos = new Float32Array(particleCount * 3)
+  const pSize = new Float32Array(particleCount)
+  const pSeed = new Float32Array(particleCount)
+  for (let i = 0; i < particleCount; i++) {
+    const i3 = i * 3
+    const radius = 2.35 + Math.random() * 1.55
+    const theta = Math.random() * Math.PI * 2
+    const phi = Math.acos(2 * Math.random() - 1)
+    pPos[i3] = radius * Math.sin(phi) * Math.cos(theta)
+    pPos[i3 + 1] = radius * Math.sin(phi) * Math.sin(theta)
+    pPos[i3 + 2] = radius * Math.cos(phi)
+    pSize[i] = Math.random() * 3.0 + 1.4
+    pSeed[i] = Math.random() * Math.PI * 2
+  }
+  const pGeo = new ThreeRef.BufferGeometry()
+  pGeo.setAttribute('position', new ThreeRef.BufferAttribute(pPos, 3))
+  pGeo.setAttribute('aSize', new ThreeRef.BufferAttribute(pSize, 1))
+  pGeo.setAttribute('aSeed', new ThreeRef.BufferAttribute(pSeed, 1))
+
+  const pMat = new ThreeRef.ShaderMaterial({
+    uniforms: {
+      uTime: { value: 0 },
+      uBreath: { value: 0.3 },
+      uColor: { value: new ThreeRef.Color(palette.particle) },
+      uDpr: { value: Math.min(window.devicePixelRatio || 1, isMobile ? 1.5 : 2) },
+    },
+    vertexShader: `
+      precision mediump float;
+      attribute float aSize;
+      attribute float aSeed;
+      varying float vAlpha;
+      uniform float uTime;
+      uniform float uBreath;
+      uniform float uDpr;
+      void main() {
+        vec3 pos = position * (0.94 + uBreath * 0.14);
+        pos.x += sin(uTime * 0.42 + aSeed * 3.0) * 0.14;
+        pos.y += cos(uTime * 0.36 + aSeed * 2.4) * 0.12;
+        pos.z += sin(uTime * 0.28 + aSeed * 1.8) * 0.10;
+        vec4 mv = modelViewMatrix * vec4(pos, 1.0);
+        gl_PointSize = clamp(aSize * uDpr * (22.0 / max(-mv.z, 1.0)), 1.5, 16.0);
+        gl_Position = projectionMatrix * mv;
+        float twinkle = 0.45 + 0.55 * sin(uTime * 1.6 + aSeed * 5.0);
+        vAlpha = (0.28 + uBreath * 0.38) * twinkle;
+      }
+    `,
+    fragmentShader: `
+      precision mediump float;
+      uniform vec3 uColor;
+      varying float vAlpha;
       void main() {
         vec2 c = gl_PointCoord - vec2(0.5);
         float d = length(c);
         if (d > 0.5) discard;
-
-        float glow = exp(-d * 8.0);
-        vec3 color = vColor * (0.6 + glow * 0.8);
-        float alpha = vAlpha * (0.65 + glow * 0.35);
-        gl_FragColor = vec4(color, alpha * 0.8);
+        float glow = exp(-d * 6.5);
+        gl_FragColor = vec4(uColor, vAlpha * glow);
       }
     `,
     transparent: true,
-    blending: THREE.AdditiveBlending,
-    depthWrite: false
+    blending: ThreeRef.AdditiveBlending,
+    depthWrite: false,
   })
+  floatingParticles = new ThreeRef.Points(pGeo, pMat)
+  orbGroup.add(floatingParticles)
 
-  floatingParticles = new THREE.Points(geo, material)
-  sceneRef.add(floatingParticles)
-}
-
-/** ?塵（淡綠、用 PointsMaterial + ?形 alphaMap，避?方塊? */
-function createCosmicDust(sceneRef: THREEType.Scene) {
-  const COUNT = 800
-  const positions = new Float32Array(COUNT * 3)
-  const colors = new Float32Array(COUNT * 3)
-
-  for (let i = 0; i < COUNT; i++) {
+  // Distant ambient dust
+  const dPos = new Float32Array(dustCount * 3)
+  for (let i = 0; i < dustCount; i++) {
     const i3 = i * 3
-    // ???3~8
-    const radius = 3 + Math.random() * 5
+    const radius = 3.8 + Math.random() * 3.2
     const theta = Math.random() * Math.PI * 2
     const phi = Math.acos(2 * Math.random() - 1)
-    positions[i3] = radius * Math.sin(phi) * Math.cos(theta)
-    positions[i3 + 1] = radius * Math.sin(phi) * Math.sin(theta)
-    positions[i3 + 2] = radius * Math.cos(phi)
+    dPos[i3] = radius * Math.sin(phi) * Math.cos(theta)
+    dPos[i3 + 1] = radius * Math.sin(phi) * Math.sin(theta)
+    dPos[i3 + 2] = radius * Math.cos(phi)
+  }
+  const dGeo = new ThreeRef.BufferGeometry()
+  dGeo.setAttribute('position', new ThreeRef.BufferAttribute(dPos, 3))
+  alphaTexture = makeSoftDotTexture(ThreeRef, 64)
+  const dMat = new ThreeRef.PointsMaterial({
+    color: new ThreeRef.Color(palette.particle),
+    size: isMobile ? 0.1 : 0.085,
+    transparent: true,
+    opacity: 0.24,
+    alphaMap: alphaTexture,
+    blending: ThreeRef.AdditiveBlending,
+    depthWrite: false,
+    sizeAttenuation: true,
+  })
+  cosmicDust = new ThreeRef.Points(dGeo, dMat)
+  sceneRef.add(cosmicDust)
 
-    const c = new THREE.Color().setHSL(0.33, 0.55, 0.6 + Math.random() * 0.2)
-    colors[i3] = c.r
-    colors[i3 + 1] = c.g
-    colors[i3 + 2] = c.b
+  // Clean 3-point + hemisphere lighting (NO shadow maps)
+  const hemi = new ThreeRef.HemisphereLight(0xd1fae5, 0x052e23, 0.72)
+  sceneRef.add(hemi)
+
+  keyLight = new ThreeRef.DirectionalLight(palette.keyLight, 1.4)
+  keyLight.position.set(5, 6, 6)
+  sceneRef.add(keyLight)
+
+  rimLight = new ThreeRef.DirectionalLight(palette.rimLight, 1.15)
+  rimLight.position.set(-5, -2.5, -5)
+  sceneRef.add(rimLight)
+
+  breathLight = new ThreeRef.PointLight(palette.core, 1.35, 16, 1.6)
+  breathLight.position.set(1.2, 1.8, 3.6)
+  sceneRef.add(breathLight)
+}
+
+function updateRendererSize() {
+  if (!renderer || !camera || !canvasHost.value) return
+  const width = canvasHost.value.clientWidth
+  const height = canvasHost.value.clientHeight || width
+  if (width <= 0 || height <= 0) return
+  const isMobile = window.innerWidth < 768
+  const dpr = Math.min(window.devicePixelRatio || 1, isMobile ? 1.5 : 2)
+  renderer.setPixelRatio(dpr)
+  renderer.setSize(width, height, false)
+  camera.aspect = width / height
+  camera.updateProjectionMatrix()
+  if (floatingParticles) {
+    floatingParticles.material.uniforms.uDpr.value = dpr
+  }
+  if (isReduced()) {
+    renderSingleFrame(0)
+  }
+}
+
+function lerpColors(factor: number) {
+  if (
+    !targetSphereColor ||
+    !targetEmissiveColor ||
+    !targetCoreColor ||
+    !targetParticleColor ||
+    !targetKeyColor ||
+    !targetRimColor
+  ) {
+    return
+  }
+  if (mainSphere) {
+    mainSphere.material.color.lerp(targetSphereColor, factor)
+    mainSphere.material.emissive.lerp(targetEmissiveColor, factor)
+  }
+  if (innerCore) {
+    innerCore.material.uniforms.uColor.value.lerp(targetCoreColor, factor)
+  }
+  if (haloRing) {
+    haloRing.material.color.lerp(targetParticleColor, factor)
+  }
+  if (floatingParticles) {
+    floatingParticles.material.uniforms.uColor.value.lerp(targetParticleColor, factor)
+  }
+  if (cosmicDust) {
+    cosmicDust.material.color.lerp(targetParticleColor, factor)
+  }
+  if (keyLight) keyLight.color.lerp(targetKeyColor, factor)
+  if (rimLight) rimLight.color.lerp(targetRimColor, factor)
+  if (breathLight) breathLight.color.lerp(targetCoreColor, factor)
+}
+
+function renderSingleFrame(delta: number) {
+  if (!renderer || !scene || !camera || !orbGroup || !mainSphere || contextLost) return
+
+  const reduced = isReduced()
+  if (!reduced) {
+    const speedFactor = props.paused ? 0.14 : 1.0
+    elapsedBreathSec += delta * speedFactor
+    elapsedDriftSec += delta * (props.paused ? 0.18 : 1.0)
   }
 
-  const geo = new THREE.BufferGeometry()
-  geo.setAttribute('position', new THREE.BufferAttribute(positions, 3))
-  geo.setAttribute('color', new THREE.BufferAttribute(colors, 3))
+  const { intensity, phase } = reduced ? { intensity: 0.45, phase: 'inhale' as BreathPhase } : computeBreath(elapsedBreathSec)
+  if (phase !== currentBreathPhase && !props.paused) {
+    currentBreathPhase = phase
+    emit('breath-change', phase)
+  }
 
-  const alphaTex = makeCircleAlphaTexture(64)
-  const mat = new THREE.PointsMaterial({
-    size: 1.6,
-    transparent: true,
-    opacity: 0.18,
-    blending: THREE.AdditiveBlending,
-    vertexColors: true,
-    sizeAttenuation: true,
-    alphaMap: alphaTex,
-    depthWrite: false
-  })
+  const colorFactor = reduced ? 1 : 1 - Math.exp(-3.8 * delta)
+  lerpColors(colorFactor)
 
-  cosmicDust = new THREE.Points(geo, mat)
-  sceneRef.add(cosmicDust)
+  const damp = reduced ? 1 : 1 - Math.exp(-6.5 * delta)
+  hoverCurrent.x += (hoverTarget.x - hoverCurrent.x) * damp
+  hoverCurrent.y += (hoverTarget.y - hoverCurrent.y) * damp
+  dragCurrent.x += (dragTarget.x - dragCurrent.x) * damp
+  dragCurrent.y += (dragTarget.y - dragCurrent.y) * damp
+
+  // Gentle spring back after drag release
+  if (!pointerDown && !reduced) {
+    const returnFactor = 1 - Math.exp(-1.1 * delta)
+    dragTarget.x *= 1 - returnFactor
+    dragTarget.y *= 1 - returnFactor
+  }
+
+  const scale = 0.94 + intensity * 0.12
+  mainSphere.scale.setScalar(scale)
+  mainSphere.material.emissiveIntensity = 0.28 + intensity * 0.28
+
+  if (innerCore) {
+    innerCore.scale.setScalar(0.92 + intensity * 0.15)
+    innerCore.material.uniforms.uIntensity.value = intensity
+  }
+
+  if (haloRing) {
+    haloRing.scale.setScalar(0.98 + intensity * 0.08)
+    haloRing.rotation.z = elapsedDriftSec * 0.18
+    haloRing.material.opacity = 0.18 + intensity * 0.22
+  }
+
+  orbGroup.rotation.y = elapsedDriftSec * 0.16 + dragCurrent.x + hoverCurrent.x * 0.22
+  orbGroup.rotation.x = Math.sin(elapsedDriftSec * 0.22) * 0.08 + dragCurrent.y - hoverCurrent.y * 0.16
+  orbGroup.position.y = reduced ? 0 : Math.sin(elapsedDriftSec * 0.45) * 0.08
+
+  if (floatingParticles) {
+    floatingParticles.material.uniforms.uTime.value = elapsedDriftSec
+    floatingParticles.material.uniforms.uBreath.value = intensity
+    floatingParticles.rotation.y = elapsedDriftSec * 0.06
+  }
+
+  if (cosmicDust) {
+    cosmicDust.rotation.y = -elapsedDriftSec * 0.04
+    cosmicDust.rotation.x = elapsedDriftSec * 0.02
+    cosmicDust.material.opacity = 0.18 + intensity * 0.14
+  }
+
+  if (breathLight) {
+    breathLight.intensity = 1.05 + intensity * 0.85
+    breathLight.position.set(
+      Math.cos(elapsedDriftSec * 0.35) * 2.2,
+      Math.sin(elapsedDriftSec * 0.28) * 1.4,
+      3.8
+    )
+  }
+
+  camera.position.x = hoverCurrent.x * 0.26
+  camera.position.y = hoverCurrent.y * 0.18
+  camera.lookAt(0, 0, 0)
+
+  renderer.render(scene, camera)
 }
+
+function stopLoop() {
+  if (rafId) {
+    cancelAnimationFrame(rafId)
+    rafId = 0
+  }
+}
+
+function startLoop() {
+  if (disposed || !renderer || contextLost || rafId) return
+  if (isReduced() || !isDocVisible || !isVisibleOnScreen) return
+  lastFrameMs = performance.now()
+  const tick = (now: number) => {
+    if (disposed || !renderer || contextLost || isReduced() || !isDocVisible || !isVisibleOnScreen) {
+      rafId = 0
+      return
+    }
+    const delta = Math.min(Math.max((now - lastFrameMs) / 1000, 0.001), 0.05)
+    lastFrameMs = now
+    renderSingleFrame(delta)
+    rafId = requestAnimationFrame(tick)
+  }
+  rafId = requestAnimationFrame(tick)
+}
+
+function syncLoopState() {
+  if (isReduced()) {
+    stopLoop()
+    renderSingleFrame(0)
+  } else if (isDocVisible && isVisibleOnScreen && !contextLost && renderer) {
+    startLoop()
+  } else {
+    stopLoop()
+  }
+}
+
+function handleVisibilityChange() {
+  isDocVisible = document.visibilityState === 'visible'
+  syncLoopState()
+}
+
+function handleReducedMotionChange() {
+  systemReducedMotion = Boolean(reducedMotionQuery?.matches)
+  syncLoopState()
+}
+
+function handlePointerDown(event: PointerEvent) {
+  if (!props.interactive || !rootEl.value) return
+  pointerDown = true
+  pointerDragged = false
+  pointerId = event.pointerId
+  downX = lastX = event.clientX
+  downY = lastY = event.clientY
+  dragAxis = 'none'
+}
+
+function handlePointerMove(event: PointerEvent) {
+  if (!props.interactive || !rootEl.value) return
+  const rect = rootEl.value.getBoundingClientRect()
+  if (rect.width <= 0 || rect.height <= 0) return
+
+  if (event.pointerType === 'mouse' || event.pointerType === 'pen') {
+    hoverTarget.x = ((event.clientX - rect.left) / rect.width) * 2 - 1
+    hoverTarget.y = -((event.clientY - rect.top) / rect.height) * 2 + 1
+  }
+
+  if (!pointerDown || (pointerId !== null && event.pointerId !== pointerId)) return
+
+  const totalDx = event.clientX - downX
+  const totalDy = event.clientY - downY
+  if (dragAxis === 'none' && (Math.abs(totalDx) > 5 || Math.abs(totalDy) > 5)) {
+    dragAxis = Math.abs(totalDx) >= Math.abs(totalDy) ? 'horizontal' : 'vertical'
+    if (dragAxis === 'horizontal') {
+      pointerDragged = true
+      try { rootEl.value.setPointerCapture(event.pointerId) } catch {}
+    }
+  }
+
+  if (dragAxis === 'horizontal' || (event.pointerType === 'mouse' && Math.hypot(totalDx, totalDy) > 6)) {
+    pointerDragged = true
+    const dx = event.clientX - lastX
+    const dy = event.clientY - lastY
+    dragTarget.x = Math.max(-1.6, Math.min(1.6, dragTarget.x + dx * 0.008))
+    dragTarget.y = Math.max(-0.85, Math.min(0.85, dragTarget.y + dy * 0.006))
+  }
+  lastX = event.clientX
+  lastY = event.clientY
+}
+
+function handlePointerEnd(event: PointerEvent) {
+  if (!pointerDown) return
+  const wasTap = !pointerDragged && Math.hypot(event.clientX - downX, event.clientY - downY) < 6
+  if (pointerId !== null && rootEl.value) {
+    try { rootEl.value.releasePointerCapture(pointerId) } catch {}
+  }
+  pointerDown = false
+  pointerId = null
+  dragAxis = 'none'
+  if (wasTap && props.interactive && event.type === 'pointerup') {
+    emit('sphere-click')
+  }
+}
+
+function handlePointerLeave() {
+  hoverTarget.x = 0
+  hoverTarget.y = 0
+}
+
+function handleContextLost(event: Event) {
+  event.preventDefault()
+  contextLost = true
+  useCssFallback.value = true
+  stopLoop()
+}
+
+function handleContextRestored() {
+  contextLost = false
+  useCssFallback.value = false
+  syncLoopState()
+}
+
+watch(() => props.paletteIndex, (idx) => {
+  setTargetPalette(idx)
+  if (isReduced()) {
+    applyPaletteImmediate()
+    renderSingleFrame(0)
+  }
+})
+
+watch(() => props.reducedMotion, () => {
+  syncLoopState()
+})
 
 onMounted(async () => {
   await nextTick()
-
-  const el = container.value
-  if (!el) {
-    loadError.value = 'Unable to initialize the canvas container.'
+  const host = canvasHost.value
+  const root = rootEl.value
+  if (!host || !root) {
+    useCssFallback.value = true
     isLoading.value = false
     return
   }
 
-  isLoading.value = true
-  loadError.value = null
+  reducedMotionQuery = window.matchMedia('(prefers-reduced-motion: reduce)')
+  systemReducedMotion = reducedMotionQuery.matches
+  reducedMotionQuery.addEventListener('change', handleReducedMotionChange)
+  isDocVisible = document.visibilityState === 'visible'
+  document.addEventListener('visibilitychange', handleVisibilityChange)
 
   try {
-    THREE = await loadThree()
+    const ThreeRef = await loadThree()
+    if (disposed) return
+    THREE = ThreeRef
 
-    renderer = new THREE.WebGLRenderer({
-      antialias: true,
+    const isMobile = window.innerWidth < 768
+    renderer = new ThreeRef.WebGLRenderer({
+      antialias: !isMobile,
       alpha: true,
-      premultipliedAlpha: false,
-      powerPreference: 'high-performance',
-      precision: 'highp'
+      powerPreference: 'default',
     })
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2))
-    renderer.setSize(1, 1, false)
+    renderer.shadowMap.enabled = false
+    renderer.toneMapping = ThreeRef.ACESFilmicToneMapping
+    renderer.toneMappingExposure = 1.1
+    renderer.outputColorSpace = ThreeRef.SRGBColorSpace
     renderer.setClearColor(0x000000, 0)
-    renderer.shadowMap.enabled = true
-    renderer.shadowMap.type = THREE.PCFSoftShadowMap
-    renderer.toneMapping = THREE.ACESFilmicToneMapping
-    renderer.toneMappingExposure = 1.2
-    renderer.outputColorSpace = THREE.SRGBColorSpace
+    renderer.domElement.className = 'h-full w-full block select-none'
+    renderer.domElement.setAttribute('aria-hidden', 'true')
+    renderer.domElement.addEventListener('webglcontextlost', handleContextLost)
+    renderer.domElement.addEventListener('webglcontextrestored', handleContextRestored)
 
-    renderer.domElement.className = 'w-full h-full rounded-full block'
+    host.appendChild(renderer.domElement)
 
-    el.appendChild(renderer.domElement)
-    rendererReady = true
-    applyFilter(desiredFilterIndex)
-    applyPalette(desiredFilterIndex)
+    scene = new ThreeRef.Scene()
+    camera = new ThreeRef.PerspectiveCamera(34, 1, 0.1, 40)
+    camera.position.set(0, 0, 10.0)
 
-    scene = new THREE.Scene()
-    camera = new THREE.PerspectiveCamera(32, 1, 0.1, 100)
-    camera.position.set(0, 0, 9)
+    setTargetPalette(props.paletteIndex)
+    createSceneObjects(ThreeRef, scene, isMobile)
+    applyPaletteImmediate()
 
-    const sphereGeo = new THREE.SphereGeometry(2.4, 64, 64)
-    const sphereMat = new THREE.MeshPhysicalMaterial({
-      color: new THREE.Color(0x6ea8ff),
-      roughness: 0.2,
-      metalness: 0.4,
-      clearcoat: 1.0,
-      transmission: 0,
-      emissive: new THREE.Color(0x0f2238),
-      emissiveIntensity: 0.25
-    })
-    mainSphere = new THREE.Mesh(sphereGeo, sphereMat)
-    mainSphere.castShadow = false
-    mainSphere.receiveShadow = false
-    scene.add(mainSphere)
+    resizeObserver = new ResizeObserver(() => updateRendererSize())
+    resizeObserver.observe(host)
 
-    const ambient = new THREE.AmbientLight(0x1a2a1a, 0.4)
-    scene.add(ambient)
+    intersectionObserver = new IntersectionObserver(
+      (entries) => {
+        isVisibleOnScreen = entries.some((e) => e.isIntersecting)
+        syncLoopState()
+      },
+      { threshold: 0.05 }
+    )
+    intersectionObserver.observe(root)
 
-    const hemi = new THREE.HemisphereLight(0x44ff88, 0x224422, 0.45)
-    scene.add(hemi)
-
-    const keyLight = new THREE.DirectionalLight(0xfff0dd, 0.7)
-    keyLight.position.set(6, 8, 6)
-    keyLight.castShadow = true
-    keyLight.shadow.mapSize.setScalar(1024)
-    keyLight.shadow.camera.near = 0.1
-    keyLight.shadow.camera.far = 25
-    scene.add(keyLight)
-
-    const backLight = new THREE.DirectionalLight(0x44ffaa, 0.6)
-    backLight.position.set(-5, -3, -8)
-    scene.add(backLight)
-
-    breathingLight = new THREE.PointLight(0x66ff99, 1.0, 25, 2)
-    scene.add(breathingLight)
-
-    zenLight = new THREE.PointLight(0x66ffdd, 0.8, 20, 1.8)
-    scene.add(zenLight)
-
-    createFloatingParticles(scene)
-    createCosmicDust(scene)
-
-    el.addEventListener('mousemove', handleMouseMove)
-
-    if (!resizeObserver) {
-      resizeObserver = new ResizeObserver(() => updateRendererSize())
-      resizeObserver.observe(el)
-    }
-    window.addEventListener('resize', updateRendererSize)
-
-    startTime = performance.now()
-
-    const loop = () => {
-      if (!renderer || !scene || !camera || !mainSphere || !breathingLight || !zenLight) return
-      const t = (performance.now() - startTime) / 1000
-
-      const breathCycle = 8.0
-      const phase = (t % breathCycle) / breathCycle
-      let breathIntensity = 0.0
-      if (phase < 0.4) {
-        const p = phase / 0.4
-        breathIntensity = 0.5 * (1.0 - Math.cos(Math.PI * p))
-      } else if (phase < 0.5) {
-        breathIntensity = 1.0
-      } else if (phase < 0.9) {
-        const p = (phase - 0.5) / 0.4
-        breathIntensity = 1.0 - 0.5 * (1.0 - Math.cos(Math.PI * p))
-      } else {
-        breathIntensity = 0.0
-      }
-
-      const currentScale = 1 + 0.12 * breathIntensity
-      mainSphere.scale.setScalar(currentScale)
-      mainSphere.rotation.y += 0.001
-      mainSphere.rotation.x = Math.sin(t * 0.2) * 0.05
-      mainSphere.position.y = Math.sin(t * 0.15) * 0.08
-
-      const hue = 0.33 + Math.sin(t * 0.06) * 0.05
-      mainSphere.material.color.setHSL(hue, 0.7, 0.55)
-
-      if (floatingParticles) {
-        const mat = floatingParticles.material
-        if (mat.uniforms?.time) {
-          mat.uniforms.time.value = t
-          mat.uniforms.breathPhase.value = breathIntensity
-          mat.uniforms.mouseInfluence.value.set(mousePos.x * 0.5, mousePos.y * 0.5)
-        }
-        floatingParticles.rotation.y += 0.00035
-        floatingParticles.rotation.x = Math.sin(t * 0.1) * 0.02
-      }
-
-      if (cosmicDust) {
-        cosmicDust.rotation.y += 0.00015
-        cosmicDust.rotation.x += 0.00010
-        ;(cosmicDust.material as THREEType.PointsMaterial).opacity = 0.22 + breathIntensity * 0.10
-      }
-
-      const lightRadius = 5 + Math.sin(t * 0.3)
-      breathingLight.position.set(
-        Math.cos(t * 0.4) * lightRadius,
-        Math.sin(t * 0.6) * 3,
-        4 + Math.sin(t * 0.2) * 2
-      )
-      breathingLight.intensity = 0.75 + breathIntensity * 0.65
-      breathingLight.color.setHSL(0.35 + Math.sin(t * 0.5) * 0.04, 0.9, 0.6)
-
-      zenLight.position.set(
-        -Math.cos(t * 0.35) * 6,
-        Math.cos(t * 0.25) * 2,
-        -3 + Math.cos(t * 0.4) * 1.5
-      )
-      zenLight.intensity = 0.55 + breathIntensity * 0.45
-      zenLight.color.setHSL(0.42 + Math.cos(t * 0.3) * 0.06, 0.8, 0.7)
-
-      camera.position.x = Math.sin(t * 0.08) * 0.15 + mousePos.x * 0.1
-      camera.position.y = Math.cos(t * 0.06) * 0.12 + mousePos.y * 0.08
-      camera.position.z = 9 + Math.sin(t * 0.05) * 0.1
-      camera.lookAt(0, 0, 0)
-
-      renderer.render(scene, camera)
-      raf = requestAnimationFrame(loop)
-    }
+    root.addEventListener('pointerdown', handlePointerDown)
+    root.addEventListener('pointermove', handlePointerMove)
+    root.addEventListener('pointerup', handlePointerEnd)
+    root.addEventListener('pointercancel', handlePointerEnd)
+    root.addEventListener('pointerleave', handlePointerLeave)
 
     updateRendererSize()
-    raf = requestAnimationFrame(loop)
-  } catch (err) {
-    console.error('Failed to initialise Vanta WAVES effect')
-    loadError.value = err instanceof Error ? err.message : String(err)
-    rendererReady = false
+    emit('breath-change', currentBreathPhase)
+    renderSingleFrame(0)
+    syncLoopState()
+  } catch {
+    useCssFallback.value = true
   } finally {
     isLoading.value = false
   }
 })
+
 onUnmounted(() => {
-  if (raf) cancelAnimationFrame(raf)
+  disposed = true
+  stopLoop()
 
-  rendererReady = false
-  if (renderer && renderer.domElement) {
-    renderer.domElement.style.filter = 'none'
+  document.removeEventListener('visibilitychange', handleVisibilityChange)
+  if (reducedMotionQuery) {
+    reducedMotionQuery.removeEventListener('change', handleReducedMotionChange)
+    reducedMotionQuery = null
   }
-
-  const el = container.value
-  if (el) el.removeEventListener('mousemove', handleMouseMove)
-  window.removeEventListener('resize', updateRendererSize)
-
   if (resizeObserver) {
     resizeObserver.disconnect()
     resizeObserver = null
   }
+  if (intersectionObserver) {
+    intersectionObserver.disconnect()
+    intersectionObserver = null
+  }
 
-  if (renderer) {
-    renderer.dispose()
-    if (renderer.domElement && renderer.domElement.parentElement) {
-      renderer.domElement.parentElement.removeChild(renderer.domElement)
-    }
-    renderer = null
+  const root = rootEl.value
+  if (root) {
+    root.removeEventListener('pointerdown', handlePointerDown)
+    root.removeEventListener('pointermove', handlePointerMove)
+    root.removeEventListener('pointerup', handlePointerEnd)
+    root.removeEventListener('pointercancel', handlePointerEnd)
+    root.removeEventListener('pointerleave', handlePointerLeave)
+  }
+
+  if (alphaTexture) {
+    alphaTexture.dispose()
+    alphaTexture = null
   }
 
   if (scene) {
     scene.traverse((obj) => {
-      const anyObj = obj as any
-      if (anyObj.geometry && anyObj.geometry.dispose) anyObj.geometry.dispose()
+      const anyObj = obj as { geometry?: { dispose?: () => void }; material?: unknown }
+      anyObj.geometry?.dispose?.()
       const mat = anyObj.material
-      if (Array.isArray(mat)) mat.forEach((m: any) => m && m.dispose && m.dispose())
-      else if (mat && mat.dispose) mat.dispose()
+      if (Array.isArray(mat)) {
+        mat.forEach((m) => (m as { dispose?: () => void })?.dispose?.())
+      } else if (mat && typeof (mat as { dispose?: () => void }).dispose === 'function') {
+        ;(mat as { dispose: () => void }).dispose()
+      }
     })
+  }
+
+  if (renderer) {
+    renderer.domElement.removeEventListener('webglcontextlost', handleContextLost)
+    renderer.domElement.removeEventListener('webglcontextrestored', handleContextRestored)
+    renderer.dispose()
+    renderer.domElement.parentElement?.removeChild(renderer.domElement)
+    renderer = null
   }
 
   scene = null
   camera = null
+  orbGroup = null
   mainSphere = null
-  breathingLight = null
-  zenLight = null
+  innerCore = null
+  haloRing = null
+  keyLight = null
+  rimLight = null
+  breathLight = null
   floatingParticles = null
   cosmicDust = null
+  THREE = null
 })
 </script>
 
 <template>
-  <!-- ~he] Tailwind l^ -->
   <div
-    class="relative mx-auto aspect-square max-w-[550px] overflow-hidden rounded-full
-           bg-[radial-gradient(circle_at_center,#f0faff_0%,#ffffff_100%)] 
-           dark:bg-[radial-gradient(circle_at_center,#050510_0%,#000008_100%)]"
+    ref="rootEl"
+    class="relative mx-auto aspect-square w-full select-none"
+    style="touch-action: pan-y;"
   >
+    <!-- Soft ambient halo behind orb -->
     <div
-      ref="container"
-      class="focus-sphere-container relative z-10 h-full w-full overflow-hidden rounded-full will-change-transform
-             shadow-[inset_0_0_120px_rgba(102,170,255,0.25),0_0_80px_rgba(102,170,255,0.3),0_0_160px_rgba(170,119,255,0.2),0_0_240px_rgba(255,136,221,0.15)]"
-    >
-      <LoadingOverlay v-if="isLoading" label="Preparing focus animation" />
-      <div
-        v-else-if="loadError"
-        class="absolute inset-0 grid place-content-center bg-white/80 text-center text-sm text-emerald-600"
-      >
-        {{ loadError }}
-      </div>
-    </div>
+      class="pointer-events-none absolute inset-[10%] rounded-full blur-3xl transition-colors duration-700"
+      :style="{ backgroundColor: activePalette.glow, opacity: paused ? 0.35 : 0.65 }"
+      aria-hidden="true"
+    />
+
+    <!-- WebGL Canvas Host -->
+    <div
+      ref="canvasHost"
+      class="relative z-10 h-full w-full"
+      :class="{ 'opacity-0': useCssFallback }"
+      style="mask-image: radial-gradient(circle closest-side, #000 78%, transparent 99%); -webkit-mask-image: radial-gradient(circle closest-side, #000 78%, transparent 99%);"
+    />
+
+    <!-- Refined CSS Fallback when WebGL unavailable or context lost -->
+    <div
+      v-if="useCssFallback"
+      class="absolute inset-[16%] z-10 rounded-full transition-all duration-700"
+      :class="paused ? 'scale-95 opacity-80' : 'orb-css-breathe'"
+      :style="fallbackOrbStyle"
+      aria-hidden="true"
+    />
+
+    <!-- Subtle loading shimmer (non-blocking) -->
+    <div
+      v-if="isLoading && !useCssFallback"
+      class="pointer-events-none absolute inset-[22%] z-20 rounded-full border border-emerald-200/15 bg-emerald-400/5 animate-pulse"
+      aria-hidden="true"
+    />
   </div>
 </template>
 
+<style scoped>
+.orb-css-breathe {
+  animation: css-orb-breathe 8s ease-in-out infinite;
+}
 
-
-
-
-
-
-
-
-
-
-
+@keyframes css-orb-breathe {
+  0%, 100% {
+    transform: scale(0.95);
+    opacity: 0.88;
+  }
+  40%, 50% {
+    transform: scale(1.06);
+    opacity: 1;
+  }
+}
+</style>

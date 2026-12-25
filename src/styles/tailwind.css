@@ -4,13 +4,22 @@
 
 @layer base {
   :root {
+    color-scheme: light;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
     text-rendering: optimizeLegibility;
+    --paper-bg: #f7f6f2;
+    --paper-surface: #ffffff;
+    --paper-line: #e5e7e2;
+    --paper-ink: #14201b;
+    --paper-pine: #0f5e4d;
+    --sanctuary-bg: #07110e;
+    --sanctuary-text: #f2f7f4;
   }
 
   html {
     scroll-behavior: smooth;
+    background-color: var(--paper-bg);
   }
 
   html,
@@ -20,89 +29,107 @@
   }
 
   body {
-    font-family: 'Noto Sans TC', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Helvetica Neue', Arial, sans-serif;
-    @apply bg-white text-ink-900 antialiased;
-  }
-
-  *,
-  *::before,
-  *::after {
-    @apply border-ink-100/60;
+    font-family: 'Inter', 'Noto Sans TC', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    background-color: var(--paper-bg);
+    color: var(--paper-ink);
+    @apply antialiased overflow-x-clip;
   }
 
   :focus-visible {
-    @apply outline-none ring-2 ring-brand-200;
+    outline: 2px solid rgba(15, 94, 77, 0.55);
+    outline-offset: 2px;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    html {
+      scroll-behavior: auto;
+    }
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+    }
   }
 }
 
 @layer components {
+  .paper-card {
+    @apply rounded-2xl border border-paper-line bg-paper-surface shadow-paper;
+  }
+
+  .sanctuary-surface {
+    background-color: #07110e;
+    background-image:
+      radial-gradient(ellipse 80% 55% at 50% -10%, rgba(16, 185, 129, 0.16), transparent 65%),
+      radial-gradient(ellipse 55% 45% at 88% 82%, rgba(20, 184, 166, 0.1), transparent 65%),
+      radial-gradient(ellipse 50% 40% at 12% 70%, rgba(15, 94, 77, 0.12), transparent 65%);
+    color: #f2f7f4;
+  }
+
   .glass-panel {
-    @apply rounded-2xl border border-ink-200/50 bg-white/80 backdrop-blur shadow-soft;
+    @apply rounded-2xl border border-paper-line bg-paper-surface/95 shadow-paper backdrop-blur;
   }
 
   .glass-panel-soft {
-    @apply rounded-2xl border border-brand-200 bg-brand-50/70 backdrop-blur shadow-soft;
+    @apply rounded-2xl border border-paper-mist-line bg-paper-mist/70;
   }
 
   .card {
-    @apply rounded-2xl border border-ink-200 bg-white/95 shadow-soft;
+    @apply rounded-2xl border border-paper-line bg-paper-surface shadow-paper;
   }
 
   .chip-toggle {
-    @apply inline-flex items-center gap-1 rounded-full border border-brand-200 bg-brand-50 px-3 py-1 text-sm font-semibold text-brand-600 shadow-soft;
+    @apply inline-flex items-center gap-1 rounded-full border border-paper-line bg-paper-muted p-1 text-sm font-medium text-paper-secondary;
   }
 
   .btn {
-    @apply inline-flex items-center justify-center gap-2 rounded-2xl border border-transparent px-4 py-2 text-sm font-semibold transition duration-200 ease-out focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-60;
+    @apply inline-flex min-h-[40px] items-center justify-center gap-2 rounded-full border border-transparent px-4 py-2 text-sm font-semibold transition duration-200 ease-out focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-55;
   }
 
   .btn-primary {
-    @apply bg-brand-500 text-white shadow-soft hover:bg-brand-600 focus-visible:ring-2 focus-visible:ring-brand-200;
+    @apply bg-paper-pine text-white shadow-sm hover:bg-paper-pine-hover focus-visible:ring-2 focus-visible:ring-paper-pine/30;
   }
 
   .btn-ghost {
-    @apply border border-ink-200 bg-white/70 text-ink-600 shadow-soft hover:bg-ink-50 hover:text-ink-800;
+    @apply border border-paper-line bg-paper-surface text-paper-ink hover:border-paper-pine/35 hover:bg-paper-mist/70 hover:text-paper-pine;
   }
 
   .btn-danger {
-    @apply bg-rose-500 text-white shadow-soft hover:bg-rose-600 focus-visible:ring-2 focus-visible:ring-rose-200;
+    @apply bg-rose-700 text-white shadow-sm hover:bg-rose-800 focus-visible:ring-2 focus-visible:ring-rose-300;
   }
 
   .field {
-    @apply block w-full rounded-2xl border border-ink-200/80 bg-white px-4 py-2 text-sm text-ink-900 placeholder:text-ink-400 focus:border-brand-300 focus:ring-2 focus:ring-brand-200 focus:outline-none;
+    @apply block w-full rounded-xl border border-paper-line bg-paper-surface px-4 py-2.5 text-sm text-paper-ink placeholder:text-paper-subtle transition focus:border-paper-pine/60 focus:ring-2 focus:ring-paper-pine/15 focus:outline-none;
   }
 
   .badge {
-    @apply inline-flex items-center rounded-full bg-brand-100 px-3 py-1 text-xs font-semibold uppercase tracking-[0.18em] text-brand-600;
+    @apply inline-flex items-center rounded-full border border-paper-mist-line bg-paper-mist px-2.5 py-0.5 text-[11px] font-semibold tracking-wider text-paper-pine;
+  }
+
+  .tabular-nums {
+    font-variant-numeric: tabular-nums;
   }
 
   .page-fade-enter-active,
   .page-fade-leave-active {
-    transition: opacity 0.35s ease, transform 0.35s ease;
+    transition: opacity 0.24s ease, transform 0.24s cubic-bezier(0.22, 1, 0.36, 1);
   }
 
   .page-fade-enter-from,
   .page-fade-leave-to {
     opacity: 0;
-    transform: translateY(12px);
+    transform: translateY(6px);
   }
 }
 
 @layer utilities {
   .animate-fade-up {
-    animation: fade-up 0.45s ease-out forwards;
+    animation: fade-up 0.45s cubic-bezier(0.22, 1, 0.36, 1) forwards;
   }
 
   .animate-fade-scale {
-    animation: fade-scale 0.5s ease-out both;
-  }
-
-  .shadow-float {
-    transition: transform 0.3s ease, box-shadow 0.3s ease;
-  }
-
-  .shadow-float:hover {
-    transform: translateY(-6px);
-    box-shadow: theme('boxShadow.float');
+    animation: fade-scale 0.45s cubic-bezier(0.22, 1, 0.36, 1) both;
   }
 }

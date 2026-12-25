@@ -56,7 +56,6 @@ const followingsLoaded = ref(false)
 
 const messagesUnsub = ref<Unsubscribe | null>(null)
 const messageListRef = ref<HTMLDivElement | null>(null)
-
 const contactFetchPending = new Set<string>()
 
 const myUid = computed(() => auth.user?.uid ?? null)
@@ -96,11 +95,7 @@ function toMillis(value: any): number | null {
   if (value instanceof Date) return value.getTime()
   if (value instanceof Timestamp) return value.toMillis()
   if (typeof value.toMillis === 'function') {
-    try {
-      return value.toMillis()
-    } catch {
-      return null
-    }
+    try { return value.toMillis() } catch { return null }
   }
   return null
 }
@@ -118,22 +113,19 @@ function formatTimeLabel(millis: number | null) {
 function formatMessageTime(timestamp?: Timestamp) {
   const millis = toMillis(timestamp)
   if (!millis) return ''
-  const date = new Date(millis)
-  return date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+  return new Date(millis).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
 }
 
 function messagePreview(item: ConversationItem) {
   const isMine = item.lastSenderId === myUid.value
-  const prefix = isMine ? '我: ' : ''
+  const prefix = isMine ? '我：' : ''
   if (item.lastMessageType === 'share') {
     const base = (item.lastShare?.title ?? item.lastShare?.url ?? item.lastMessage ?? '').trim()
     if (!base) return prefix + '分享了一則內容'
     return prefix + (base.length > 42 ? `${base.slice(0, 42)}…` : base)
   }
   const message = (item.lastMessage ?? '').replace(/\s+/g, ' ').trim()
-  if (!message) {
-    return prefix + '發送了一則訊息'
-  }
+  if (!message) return prefix + '發送了一則訊息'
   return prefix + (message.length > 42 ? `${message.slice(0, 42)}…` : message)
 }
 
@@ -147,7 +139,7 @@ function formatMessageBody(text?: string) {
     (match) =>
       '<a href="' +
       match +
-      '" target="_blank" rel="noopener noreferrer" class="underline decoration-emerald-300 hover:decoration-emerald-500">' +
+      '" target="_blank" rel="noopener noreferrer" class="underline decoration-current/60 hover:decoration-current">' +
       match +
       '</a>'
   )
@@ -225,11 +217,8 @@ function applyThreads(list: ChatThreadData[]) {
     }
   }
   threadMap.value = map
-  if (others.size) {
-    void ensureContacts(Array.from(others))
-  }
+  if (others.size) void ensureContacts(Array.from(others))
 }
-
 
 function stopMessages() {
   if (messagesUnsub.value) {
@@ -275,8 +264,7 @@ async function handleSend() {
   }
   const partner = activePartner.value
   if (!partner) return
-  const rawText = messageDraft.value
-  const text = rawText.trim()
+  const text = messageDraft.value.trim()
   if (!text || sending.value) return
   sending.value = true
   error.value = ''
@@ -285,9 +273,7 @@ async function handleSend() {
     const url = extractFirstUrl(text)
     if (url) {
       const preview = await fetchLinkPreview(url)
-      if (preview) {
-        payload = { text, type: 'share', share: preview }
-      }
+      if (preview) payload = { text, type: 'share', share: preview }
     }
     await sendMessage(partner.uid, payload)
     messageDraft.value = ''
@@ -310,9 +296,7 @@ watch(() => chatThreads.threads, (items) => {
 }, { immediate: true })
 
 watch(() => chatThreads.error, (message) => {
-  if (message) {
-    error.value = message
-  }
+  if (message) error.value = message
 })
 
 watch(conversations, (list) => {
@@ -358,208 +342,216 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <main class="min-h-screen bg-gradient-to-b from-emerald-50 via-white to-slate-50 pb-24">
-    <section class="mx-auto w-full max-w-6xl space-y-10 px-4 sm:px-6 lg:px-8">
-      <header class="flex flex-col gap-4 text-left md:flex-row md:items-end md:justify-between">
-        <router-link
-          v-if="isAuthed"
-          to="/wall"
-          class="inline-flex items-center justify-center rounded-full bg-emerald-500 px-6 py-2 text-sm font-semibold text-white shadow transition hover:bg-emerald-400"
-        >
-          返回社群動態
-        </router-link>
-      </header>
-
-      <div v-if="error" class="rounded-3xl border border-rose-200 bg-rose-50/80 px-4 py-3 text-sm text-rose-600 shadow-sm">
-        {{ error }}
+  <div class="space-y-6 animate-fade-up">
+    <header class="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+      <div class="space-y-1.5">
+        <p class="text-[11px] font-semibold uppercase tracking-[0.2em] text-paper-pine">Private Messages</p>
+        <h1 class="text-2xl font-semibold tracking-tight text-paper-ink sm:text-3xl">私人聊天</h1>
+        <p class="text-sm text-paper-secondary">與追蹤的專注夥伴一對一交流心得與節奏。</p>
       </div>
 
-      <div class="grid gap-6 lg:grid-cols-[minmax(0,320px)_minmax(0,1fr)]">
-        <aside class="space-y-4">
-          <section class="h-full rounded-3xl border border-emerald-100 bg-white/95 p-4 shadow-lg shadow-emerald-100/60">
-            <div class="flex items-center justify-between">
-              <h2 class="text-sm font-semibold uppercase tracking-[0.3em] text-emerald-500">我的圈子</h2>
-              <span v-if="loadingContacts" class="text-xs text-emerald-500">載入好友...</span>
-            </div>
+      <router-link
+        v-if="isAuthed"
+        to="/wall"
+        class="inline-flex min-h-[40px] self-start items-center justify-center rounded-full border border-paper-line bg-paper-surface px-5 py-2 text-sm font-medium text-paper-ink transition hover:border-paper-pine/40 hover:text-paper-pine sm:self-auto"
+      >
+        返回動態牆
+      </router-link>
+    </header>
 
-            <div v-if="!isAuthed" class="mt-6 space-y-3 rounded-2xl border border-emerald-100 bg-emerald-50/80 p-4 text-sm text-emerald-700">
-              <p class="font-semibold">登入後即可展開私人聊天</p>
-              <p>追蹤感興趣的夥伴後，他們會出現在這裡，點一下就能開始對話。</p>
-              <router-link
-                :to="chatLoginLink"
-                class="inline-flex items-center justify-center rounded-full bg-emerald-500 px-4 py-2 text-xs font-semibold text-white shadow transition hover:bg-emerald-400"
-              >
-                立即登入
-              </router-link>
-            </div>
+    <div v-if="error" class="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">
+      {{ error }}
+    </div>
 
-            <ul v-else-if="conversations.length" class="mt-4 space-y-2">
-              <li
-                v-for="conversation in conversations"
-                :key="conversation.chatId"
-              >
-                <button
-                  type="button"
-                  class="flex w-full items-center gap-3 rounded-2xl px-3 py-3 text-left transition"
-                  :class="conversation.chatId === activeChatId
-                    ? 'bg-emerald-500 text-white shadow-lg shadow-emerald-200/60'
-                    : 'hover:bg-emerald-50'
-                  "
-                  @click="selectConversation(conversation.partner.uid)"
-                >
-                  <span class="flex h-10 w-10 items-center justify-center overflow-hidden rounded-full bg-emerald-100 text-sm font-semibold text-emerald-600">
-                    <img
-                      v-if="conversation.partner.photoURL"
-                      :src="conversation.partner.photoURL"
-                      alt=""
-                      class="h-full w-full object-cover"
-                    />
-                    <span v-else>{{ initialsFrom(conversation.partner) }}</span>
-                  </span>
-                  <div class="min-w-0 flex-1">
-                    <div class="flex items-center justify-between gap-2">
-                      <p class="truncate text-sm font-semibold" :class="conversation.chatId === activeChatId ? 'text-white' : 'text-slate-800'">
-                        {{ conversation.partner.displayName }}
-                      </p>
-                      <span class="text-xs" :class="conversation.chatId === activeChatId ? 'text-emerald-50/80' : 'text-emerald-500'">
-                        {{ formatTimeLabel(conversation.lastMessageAt) }}
-                      </span>
-                    </div>
-                    <div class="flex items-center gap-2">
-                      <p class="flex-1 truncate text-xs" :class="conversation.chatId === activeChatId ? 'text-emerald-50/80' : 'text-slate-500'">
-                        {{ messagePreview(conversation) }}
-                      </p>
-                      <span
-                        v-if="conversation.unreadCount"
-                        class="inline-flex min-w-[1.5rem] items-center justify-center rounded-full bg-white/90 px-2 text-[0.65rem] font-semibold text-emerald-600"
-                      >
-                        {{ conversation.unreadCount }}
-                      </span>
-                    </div>
-                  </div>
-                </button>
-              </li>
-            </ul>
+    <div class="grid gap-5 lg:grid-cols-[minmax(0,290px)_minmax(0,1fr)]">
+      <!-- Contacts / Threads -->
+      <aside class="paper-card p-4">
+        <div class="flex items-center justify-between px-1">
+          <h2 class="text-[11px] font-semibold uppercase tracking-[0.18em] text-paper-pine">我的圈子</h2>
+          <span v-if="loadingContacts" class="text-xs text-paper-subtle">載入中…</span>
+        </div>
 
-            <div v-else-if="followingsLoaded" class="mt-6 space-y-3 rounded-2xl border border-emerald-100 bg-white/90 p-4 text-sm text-emerald-700">
-              <p class="font-semibold text-emerald-600">尚未追蹤任何夥伴</p>
-              <p class="text-emerald-600/80">去社群動態頁逛逛，追蹤幾位讓你受到啟發的朋友，回來就能開始聊天。</p>
-              <router-link
-                to="/wall"
-                class="inline-flex items-center justify-center rounded-full bg-emerald-500 px-4 py-2 text-xs font-semibold text-white shadow transition hover:bg-emerald-400"
-              >
-                前往社群圈
-              </router-link>
-            </div>
+        <div v-if="!isAuthed" class="mt-4 space-y-3 rounded-xl border border-paper-mist-line bg-paper-mist/60 p-4 text-sm text-paper-secondary">
+          <p class="font-semibold text-paper-ink">登入後開啟私人聊天</p>
+          <p class="text-xs leading-relaxed">追蹤感興趣的夥伴後，點一下就能開始一對一對話。</p>
+          <router-link
+            :to="chatLoginLink"
+            class="inline-flex min-h-[40px] items-center justify-center rounded-full bg-paper-pine px-4 py-2 text-xs font-semibold text-white transition hover:bg-paper-pine-hover"
+          >
+            立即登入
+          </router-link>
+        </div>
 
-            <div v-else class="mt-6 rounded-2xl border border-slate-200 bg-white/90 p-4 text-sm text-slate-500">
-              正在整理你的夥伴清單...
-            </div>
-          </section>
-        </aside>
-
-        <section class="rounded-3xl border border-emerald-100 bg-white/95 shadow-lg shadow-emerald-100/60">
-          <div v-if="!isAuthed" class="flex h-full flex-col items-center justify-center gap-4 p-10 text-center text-slate-500">
-            <p class="text-lg font-semibold text-slate-700">登入後即可建立私人訊息</p>
-            <p class="max-w-sm text-sm">加入 FlowNest 社群，追蹤專注夥伴並開啟一對一的即時對談。</p>
-            <router-link
-              :to="chatLoginLink"
-              class="inline-flex items-center justify-center rounded-full bg-emerald-500 px-5 py-2 text-sm font-semibold text-white shadow transition hover:bg-emerald-400"
+        <ul v-else-if="conversations.length" class="mt-3 space-y-1.5">
+          <li v-for="conversation in conversations" :key="conversation.chatId">
+            <button
+              type="button"
+              class="flex min-h-[56px] w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left transition"
+              :class="conversation.chatId === activeChatId
+                ? 'bg-paper-pine text-white'
+                : 'hover:bg-paper-muted'"
+              @click="selectConversation(conversation.partner.uid)"
             >
-              立即登入
-            </router-link>
-          </div>
-
-          <div v-else-if="!activePartner" class="flex h-full flex-col items-center justify-center gap-4 p-10 text-center text-slate-500">
-            <p class="text-lg font-semibold text-slate-700">選一位夥伴開始聊天</p>
-            <p class="max-w-sm text-sm">從左側選擇你追蹤的人，或到社群圈找幾位新的朋友。</p>
-          </div>
-
-          <div v-else class="flex h-full flex-col">
-            <header class="flex items-center justify-between border-b border-emerald-100 px-6 py-4">
-              <div class="flex items-center gap-3">
-                <span class="flex h-10 w-10 items-center justify-center overflow-hidden rounded-full bg-emerald-100 text-sm font-semibold text-emerald-600">
-                  <img
-                    v-if="activePartner.photoURL"
-                    :src="activePartner.photoURL"
-                    alt=""
-                    class="h-full w-full object-cover"
-                  />
-                  <span v-else>{{ initialsFrom(activePartner) }}</span>
-                </span>
-                <div>
-                  <p class="text-sm font-semibold text-slate-800">{{ activePartner.displayName }}</p>
-                  <p class="text-xs text-slate-500">保持專注，也別忘了適時休息。</p>
+              <span
+                class="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-full text-sm font-semibold"
+                :class="conversation.chatId === activeChatId
+                  ? 'bg-white/20 text-white'
+                  : 'border border-paper-mist-line bg-paper-mist text-paper-pine'"
+              >
+                <img
+                  v-if="conversation.partner.photoURL"
+                  :src="conversation.partner.photoURL"
+                  alt=""
+                  class="h-full w-full object-cover"
+                />
+                <span v-else>{{ initialsFrom(conversation.partner) }}</span>
+              </span>
+              <div class="min-w-0 flex-1">
+                <div class="flex items-center justify-between gap-2">
+                  <p class="truncate text-sm font-semibold">
+                    {{ conversation.partner.displayName }}
+                  </p>
+                  <span
+                    class="shrink-0 text-[11px] tabular-nums"
+                    :class="conversation.chatId === activeChatId ? 'text-white/75' : 'text-paper-subtle'"
+                  >
+                    {{ formatTimeLabel(conversation.lastMessageAt) }}
+                  </span>
+                </div>
+                <div class="flex items-center gap-2">
+                  <p
+                    class="flex-1 truncate text-xs"
+                    :class="conversation.chatId === activeChatId ? 'text-white/80' : 'text-paper-secondary'"
+                  >
+                    {{ messagePreview(conversation) }}
+                  </p>
+                  <span
+                    v-if="conversation.unreadCount"
+                    class="inline-flex min-w-[1.25rem] items-center justify-center rounded-full bg-rose-600 px-1.5 py-0.5 text-[10px] font-semibold leading-none text-white tabular-nums"
+                  >
+                    {{ conversation.unreadCount }}
+                  </span>
                 </div>
               </div>
-            </header>
+            </button>
+          </li>
+        </ul>
 
-            <div ref="messageListRef" class="flex-1 space-y-4 overflow-y-auto px-6 py-6">
-              <div v-if="loadingMessages" class="grid min-h-[180px] place-content-center text-sm text-slate-400">載入訊息中...</div>
+        <div v-else-if="followingsLoaded" class="mt-4 space-y-3 rounded-xl border border-paper-line bg-paper-soft p-4 text-sm text-paper-secondary">
+          <p class="font-semibold text-paper-ink">尚未追蹤任何夥伴</p>
+          <p class="text-xs leading-relaxed">到動態牆追蹤幾位夥伴，回來就能開始聊天。</p>
+          <router-link
+            to="/wall"
+            class="inline-flex min-h-[38px] items-center justify-center rounded-full bg-paper-pine px-4 py-1.5 text-xs font-semibold text-white transition hover:bg-paper-pine-hover"
+          >
+            前往動態牆
+          </router-link>
+        </div>
 
-              <template v-else>
-                <div v-if="messages.length === 0" class="grid min-h-[180px] place-content-center text-center text-sm text-slate-400">
-                  開始第一則訊息，打個招呼吧！
-                </div>
+        <div v-else class="mt-4 rounded-xl border border-paper-line bg-paper-soft p-4 text-xs text-paper-subtle">
+          正在整理夥伴清單…
+        </div>
+      </aside>
 
-                                <ul v-else class="space-y-3">
-                  <li
-                    v-for="message in messages"
-                    :key="message.id"
-                    class="flex"
-                    :class="message.senderId === myUid ? 'justify-end' : 'justify-start'"
-                  >
-                    <div class="max-w-[75%] space-y-1">
-                      <div class="space-y-2">
-                        <div
-                          v-if="message.text"
-                          class="rounded-2xl px-4 py-2 text-sm shadow"
-                          :class="message.senderId === myUid
-                            ? 'bg-emerald-500 text-white shadow-emerald-200/60'
-                            : 'bg-white text-slate-700 shadow-emerald-100/30'
-                          "
-                        >
-                          <p class="whitespace-pre-line break-words" v-html="formatMessageBody(message.text)"></p>
-                        </div>
-                        <ChatSharePreview
-                          v-if="message.type === 'share' && message.share"
-                          :share="message.share"
-                          :variant="message.senderId === myUid ? 'outgoing' : 'incoming'"
-                        />
-                      </div>
-                      <p class="text-xs"
-                        :class="message.senderId === myUid ? 'text-emerald-400 text-right' : 'text-slate-400 text-left'"
-                      >
-                        {{ formatMessageTime(message.timestamp) }}
-                      </p>
-                    </div>
-                  </li>
-                </ul>
-              </template>
+      <!-- Active Conversation Pane -->
+      <section class="paper-card flex min-h-[420px] flex-col overflow-hidden">
+        <div v-if="!isAuthed" class="flex flex-1 flex-col items-center justify-center gap-3 p-10 text-center">
+          <p class="text-base font-semibold text-paper-ink">登入後即可建立私人訊息</p>
+          <p class="max-w-sm text-sm text-paper-secondary">加入 FlowNest 社群，追蹤專注夥伴並開啟安靜的一對一對談。</p>
+          <router-link
+            :to="chatLoginLink"
+            class="mt-1 inline-flex min-h-[44px] items-center justify-center rounded-full bg-paper-pine px-6 py-2 text-sm font-semibold text-white transition hover:bg-paper-pine-hover"
+          >
+            立即登入
+          </router-link>
+        </div>
+
+        <div v-else-if="!activePartner" class="flex flex-1 flex-col items-center justify-center gap-2 p-10 text-center">
+          <p class="text-base font-semibold text-paper-ink">選一位夥伴開始聊天</p>
+          <p class="max-w-sm text-sm text-paper-secondary">從左側選擇你追蹤的人，或前往動態牆認識新朋友。</p>
+        </div>
+
+        <template v-else>
+          <header class="flex items-center gap-3 border-b border-paper-line px-5 py-3.5">
+            <span class="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-full border border-paper-mist-line bg-paper-mist text-sm font-semibold text-paper-pine">
+              <img
+                v-if="activePartner.photoURL"
+                :src="activePartner.photoURL"
+                alt=""
+                class="h-full w-full object-cover"
+              />
+              <span v-else>{{ initialsFrom(activePartner) }}</span>
+            </span>
+            <div class="min-w-0">
+              <p class="truncate text-sm font-semibold text-paper-ink">{{ activePartner.displayName }}</p>
+              <p class="text-xs text-paper-subtle">保持專注，也別忘了適時休息。</p>
+            </div>
+          </header>
+
+          <div ref="messageListRef" class="flex-1 space-y-3 overflow-y-auto bg-paper-soft/50 px-5 py-5">
+            <div v-if="loadingMessages" class="grid min-h-[180px] place-content-center text-sm text-paper-subtle">
+              載入訊息中…
             </div>
 
-            <footer class="border-t border-emerald-100 bg-white/80 px-6 py-4">
-              <form class="flex items-end gap-3" @submit.prevent="handleSend">
-                <textarea
-                  v-model="messageDraft"
-                  rows="2"
-                  placeholder="輸入訊息..."
-                  class="h-20 flex-1 resize-none rounded-2xl border border-emerald-100 px-4 py-3 text-sm text-slate-700 shadow-inner shadow-emerald-100/50 focus:border-emerald-300 focus:outline-none focus:ring-2 focus:ring-emerald-100"
-                  @keydown.enter.exact.prevent="handleSend"
-                ></textarea>
-                <button
-                  type="submit"
-                  class="inline-flex items-center justify-center rounded-full bg-emerald-500 px-5 py-2 text-sm font-semibold text-white shadow transition hover:bg-emerald-400 disabled:cursor-not-allowed disabled:opacity-60"
-                  :disabled="sending || !messageDraft.trim()"
-                >
-                  {{ sending ? '傳送中...' : '發送' }}
-                </button>
-              </form>
-            </footer>
-          </div>
-        </section>
-      </div>
-    </section>
-  </main>
-</template>
+            <div v-else-if="messages.length === 0" class="grid min-h-[180px] place-content-center text-center text-sm text-paper-subtle">
+              開始第一則訊息，打個招呼吧。
+            </div>
 
+            <ul v-else class="space-y-3">
+              <li
+                v-for="message in messages"
+                :key="message.id"
+                class="flex"
+                :class="message.senderId === myUid ? 'justify-end' : 'justify-start'"
+              >
+                <div class="max-w-[78%] space-y-1">
+                  <div class="space-y-2">
+                    <div
+                      v-if="message.text"
+                      class="rounded-2xl px-4 py-2.5 text-sm leading-relaxed"
+                      :class="message.senderId === myUid
+                        ? 'bg-paper-pine text-white'
+                        : 'border border-paper-line bg-paper-surface text-paper-ink'"
+                    >
+                      <p class="whitespace-pre-line break-words" v-html="formatMessageBody(message.text)" />
+                    </div>
+                    <ChatSharePreview
+                      v-if="message.type === 'share' && message.share"
+                      :share="message.share"
+                      :variant="message.senderId === myUid ? 'outgoing' : 'incoming'"
+                    />
+                  </div>
+                  <p
+                    class="text-[11px] text-paper-subtle tabular-nums"
+                    :class="message.senderId === myUid ? 'text-right' : 'text-left'"
+                  >
+                    {{ formatMessageTime(message.timestamp) }}
+                  </p>
+                </div>
+              </li>
+            </ul>
+          </div>
+
+          <footer class="border-t border-paper-line bg-paper-surface px-4 py-3.5 sm:px-5">
+            <form class="flex items-end gap-2.5" @submit.prevent="handleSend">
+              <textarea
+                v-model="messageDraft"
+                rows="2"
+                placeholder="輸入訊息…"
+                class="field h-16 flex-1 resize-none py-2.5"
+                @keydown.enter.exact.prevent="handleSend"
+              />
+              <button
+                type="submit"
+                class="inline-flex min-h-[42px] shrink-0 items-center justify-center rounded-full bg-paper-pine px-5 py-2 text-sm font-semibold text-white transition hover:bg-paper-pine-hover disabled:cursor-not-allowed disabled:opacity-50"
+                :disabled="sending || !messageDraft.trim()"
+              >
+                {{ sending ? '傳送中…' : '發送' }}
+              </button>
+            </form>
+          </footer>
+        </template>
+      </section>
+    </div>
+  </div>
+</template>

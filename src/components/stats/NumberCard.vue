@@ -7,9 +7,9 @@ defineProps<{
 </script>
 
 <template>
-  <div class="rounded-3xl border border-emerald-100 bg-white/95 p-6 shadow-lg shadow-emerald-100/40">
-    <p class="text-xs font-semibold uppercase tracking-[0.3em] text-emerald-500">{{ label }}</p>
-    <p class="mt-3 text-3xl font-semibold text-slate-900">{{ value }}</p>
-    <p v-if="description" class="mt-2 text-sm text-slate-500">{{ description }}</p>
+  <div class="paper-card p-5 sm:p-6">
+    <p class="text-[11px] font-semibold uppercase tracking-[0.18em] text-paper-pine">{{ label }}</p>
+    <p class="mt-2.5 text-3xl font-semibold tracking-tight text-paper-ink tabular-nums">{{ value }}</p>
+    <p v-if="description" class="mt-1.5 text-xs text-paper-subtle">{{ description }}</p>
   </div>
 </template>

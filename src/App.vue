@@ -16,8 +16,8 @@ import BgmControl from '@/components/BgmControl.vue'
         <Suspense>
           <component :is="Component" />
           <template #fallback>
-            <div class="card animate-fade-scale p-8 text-center text-ink-500">
-              Loading...
+            <div class="mx-auto my-12 max-w-md rounded-2xl border border-paper-line bg-paper-surface p-8 text-center text-sm text-paper-subtle">
+              載入中…
             </div>
           </template>
         </Suspense>

@@ -1,29 +1,31 @@
 ﻿<template>
-  <section class="space-y-4 rounded-2xl border border-emerald-100 bg-white/95 p-4 text-left shadow-lg shadow-emerald-100/60">
-    <header class="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
-      <div>
-        <h3 class="text-base font-semibold text-emerald-700">專注鼓勵</h3>
-        <p class="text-xs text-slate-500">每次專注結束後，留一句話給自己。</p>
+  <section class="paper-card flex flex-col gap-4 p-5 text-left">
+    <header class="flex items-start justify-between gap-3">
+      <div class="min-w-0">
+        <h3 class="text-base font-semibold text-paper-ink">專注鼓勵</h3>
+        <p class="text-xs text-paper-subtle">每次專注結束後，留一句話給自己。</p>
       </div>
       <button
         type="button"
-        class="text-xs font-medium text-emerald-600 hover:text-emerald-500"
+        class="shrink-0 whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-medium text-paper-pine transition hover:bg-paper-mist"
         @click="toggleHistory"
       >
         {{ showHistory ? '收合歷史' : '檢視歷史' }} ({{ historyCount }})
       </button>
     </header>
 
-    <div class="rounded-2xl border border-emerald-100 bg-emerald-50/80 p-4">
-      <div v-if="store.encouragementLoading" class="flex items-center gap-2 text-sm text-emerald-600">
-        <span class="h-3 w-3 animate-spin rounded-full border-2 border-emerald-500/40 border-t-transparent"></span>
-        生成鼓勵中...
+    <div class="rounded-xl border border-paper-mist-line bg-paper-mist/70 p-4">
+      <div v-if="store.encouragementLoading" class="flex items-center gap-2 text-sm text-paper-pine">
+        <span class="h-3.5 w-3.5 animate-spin rounded-full border-2 border-paper-pine/40 border-t-transparent" />
+        生成鼓勵中…
       </div>
       <div v-else-if="latest" class="space-y-2">
-        <p class="text-sm font-semibold text-emerald-800 whitespace-pre-line">{{ displayText(latest) }}</p>
-        <p class="break-words text-xs text-emerald-700">{{ latest.model === 'flownest-preset' ? 'AI 暫時無法使用，已顯示內建鼓勵語。' : 'AI 產生' }}</p>
+        <p class="whitespace-pre-line text-sm font-medium leading-relaxed text-paper-ink">{{ displayText(latest) }}</p>
+        <p class="break-words text-xs text-paper-pine/90">
+          {{ latest.model === 'flownest-preset' ? 'AI 暫時無法使用，已顯示內建鼓勵語。' : 'AI 產生' }}
+        </p>
       </div>
-      <div v-else class="text-sm text-emerald-600">
+      <div v-else class="text-sm text-paper-secondary">
         專注完成後，這裡會出現一段加油話。
       </div>
     </div>
@@ -31,28 +33,30 @@
     <div class="flex flex-wrap items-center gap-3">
       <button
         type="button"
-        class="inline-flex items-center justify-center rounded-full bg-emerald-500 px-5 py-2 text-sm font-semibold text-white transition hover:bg-emerald-400 disabled:cursor-not-allowed disabled:opacity-60"
+        class="inline-flex min-h-[38px] items-center justify-center rounded-full bg-paper-pine px-4 py-1.5 text-xs font-semibold text-white transition hover:bg-paper-pine-hover disabled:cursor-not-allowed disabled:opacity-50"
         :disabled="!store.hasSessionContext || store.encouragementLoading"
         @click="regenerate"
       >
         重新生成
       </button>
-      <p class="text-xs text-slate-400">最近的專注資料會用來調整語氣與內容。</p>
+      <p class="text-xs text-paper-subtle">依最近專注資料調整語氣。</p>
     </div>
 
-    <p v-if="store.encouragementError" class="text-xs text-rose-500">{{ store.encouragementError }}</p>
+    <p v-if="store.encouragementError" class="text-xs text-rose-700">{{ store.encouragementError }}</p>
 
-    <ul v-if="showHistory && history.length" class="space-y-2 text-xs text-slate-500">
+    <ul v-if="showHistory && history.length" class="space-y-2 text-xs text-paper-secondary">
       <li
         v-for="entry in history"
         :key="entry.id"
-        class="rounded-xl border border-slate-200 bg-white/70 p-3"
+        class="rounded-xl border border-paper-line bg-paper-soft p-3"
       >
-        <p class="font-semibold text-slate-700 whitespace-pre-line">{{ displayText(entry) }}</p>
-        <p class="mt-1 text-[11px] text-slate-400">{{ formatDate(entry.createdAt) }} ・ {{ entry.model === 'flownest-preset' ? '內建鼓勵語' : 'AI 產生' }}</p>
+        <p class="whitespace-pre-line font-medium text-paper-ink">{{ displayText(entry) }}</p>
+        <p class="mt-1 text-[11px] text-paper-subtle tabular-nums">
+          {{ formatDate(entry.createdAt) }} · {{ entry.model === 'flownest-preset' ? '內建鼓勵語' : 'AI 產生' }}
+        </p>
       </li>
     </ul>
-    <p v-else-if="showHistory" class="text-xs text-slate-400">目前還沒有歷史紀錄。</p>
+    <p v-else-if="showHistory" class="text-xs text-paper-subtle">目前還沒有歷史紀錄。</p>
   </section>
 </template>
 
@@ -64,23 +68,16 @@ const store = useAiCoach()
 store.init()
 
 const showHistory = ref(false)
-
 const latest = computed(() => store.latestEncouragement)
 const history = computed(() => store.encouragementHistory.slice(1, 6))
 const historyCount = computed(() => store.encouragementHistory.length)
 
 function formatDate(value: string) {
-  try {
-    return new Date(value).toLocaleString()
-  } catch {
-    return value
-  }
+  try { return new Date(value).toLocaleString() } catch { return value }
 }
 
 function displayText(entry: EncouragementEntry) {
-  if (entry.locale === 'zh' && entry.translatedText) {
-    return entry.translatedText
-  }
+  if (entry.locale === 'zh' && entry.translatedText) return entry.translatedText
   return entry.englishText
 }
 
@@ -90,10 +87,6 @@ function toggleHistory() {
 
 async function regenerate() {
   if (!store.hasSessionContext || store.encouragementLoading) return
-  try {
-    await store.regenerateEncouragement()
-  } catch {
-    // error already captured in store
-  }
+  try { await store.regenerateEncouragement() } catch {}
 }
 </script>
