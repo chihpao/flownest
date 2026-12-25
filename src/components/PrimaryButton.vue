@@ -27,11 +27,9 @@ const handleClick = (event: MouseEvent) => {
     :type="isLink ? undefined : 'button'"
     :disabled="isLink ? undefined : props.disabled"
     :aria-disabled="isLink && props.disabled ? 'true' : undefined"
-    class="block w-full py-3 rounded-full text-white text-lg text-center transition
-           bg-gradient-to-r from-blue-500 to-indigo-500 shadow
-           enabled:hover:brightness-110 enabled:hover:shadow-md
-           enabled:active:scale-[0.99]
-           disabled:opacity-40 disabled:cursor-not-allowed"
+    class="inline-flex min-h-[42px] w-full items-center justify-center rounded-full bg-paper-pine px-5 py-2.5 text-center text-sm font-semibold text-white shadow-sm transition
+           enabled:hover:bg-paper-pine-hover enabled:active:scale-[0.985]
+           disabled:cursor-not-allowed disabled:opacity-50"
     @click="handleClick"
   >
     {{ props.label }}

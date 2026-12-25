@@ -6,25 +6,25 @@ defineProps<{
 </script>
 
 <template>
-  <div class="card text-center">
-    <div class="space-y-4 px-8 py-10">
+  <div class="paper-card text-center">
+    <div class="space-y-4 px-6 py-10 sm:px-8">
       <div
         v-if="$slots.icon"
-        class="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-brand-50 text-brand-500 shadow-soft"
+        class="mx-auto flex h-14 w-14 items-center justify-center rounded-full border border-paper-mist-line bg-paper-mist text-paper-pine"
       >
         <slot name="icon" />
       </div>
 
-      <div class="space-y-2">
-        <h3 class="text-lg font-semibold text-ink-800">
+      <div class="space-y-1.5">
+        <h3 class="text-base font-semibold text-paper-ink">
           {{ title }}
         </h3>
-        <p v-if="description" class="text-sm text-ink-500">
+        <p v-if="description" class="mx-auto max-w-sm text-sm text-paper-secondary">
           {{ description }}
         </p>
       </div>
 
-      <div v-if="$slots.action" class="pt-2">
+      <div v-if="$slots.action" class="pt-1">
         <slot name="action" />
       </div>
     </div>

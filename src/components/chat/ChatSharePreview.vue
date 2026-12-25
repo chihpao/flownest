@@ -18,13 +18,13 @@ const hostLabel = computed(() => {
 })
 
 const containerClass = computed(() => props.variant === 'outgoing'
-  ? 'border-emerald-300 bg-emerald-400/95 text-emerald-50 hover:bg-emerald-400'
-  : 'border-emerald-200 bg-white text-slate-700 hover:bg-emerald-50/80'
+  ? 'border-paper-pine/60 bg-paper-pine-hover text-white hover:bg-paper-pine'
+  : 'border-paper-line bg-paper-surface text-paper-ink hover:border-paper-pine/40'
 )
 
-const titleClass = computed(() => props.variant === 'outgoing' ? 'text-white' : 'text-slate-800')
-const descriptionClass = computed(() => props.variant === 'outgoing' ? 'text-emerald-50/90' : 'text-slate-500')
-const metaClass = computed(() => props.variant === 'outgoing' ? 'text-emerald-50/75' : 'text-emerald-600')
+const titleClass = computed(() => props.variant === 'outgoing' ? 'text-white' : 'text-paper-ink')
+const descriptionClass = computed(() => props.variant === 'outgoing' ? 'text-white/80' : 'text-paper-secondary')
+const metaClass = computed(() => props.variant === 'outgoing' ? 'text-emerald-200' : 'text-paper-pine')
 </script>
 
 <template>
@@ -32,30 +32,24 @@ const metaClass = computed(() => props.variant === 'outgoing' ? 'text-emerald-50
     :href="share.url"
     target="_blank"
     rel="noopener noreferrer"
-    class="block overflow-hidden rounded-2xl border transition focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-300"
+    class="block overflow-hidden rounded-xl border transition"
     :class="containerClass"
   >
-    <div v-if="previewImage" class="h-40 w-full overflow-hidden border-b border-white/10 bg-black/10">
-      <img :src="previewImage" alt="share preview" class="h-full w-full object-cover" loading="lazy" />
+    <div v-if="previewImage" class="h-36 w-full overflow-hidden border-b border-current/10 bg-black/5">
+      <img :src="previewImage" alt="分享連結預覽" class="h-full w-full object-cover" loading="lazy" />
     </div>
-    <div class="space-y-2 px-4 py-3">
+    <div class="space-y-1.5 px-3.5 py-3">
       <p v-if="share.title" class="text-sm font-semibold" :class="titleClass">
         {{ share.title }}
       </p>
       <p v-if="share.description" class="text-xs leading-snug" :class="descriptionClass">
         {{ share.description }}
       </p>
-      <div class="flex items-center gap-2 text-xs font-medium uppercase tracking-wide" :class="metaClass">
-        <img
-          v-if="share.iconUrl"
-          :src="share.iconUrl"
-          alt=""
-          class="h-4 w-4 rounded"
-          loading="lazy"
-        />
+      <div class="flex items-center gap-2 text-[11px] font-medium uppercase tracking-wide" :class="metaClass">
+        <img v-if="share.iconUrl" :src="share.iconUrl" alt="" class="h-3.5 w-3.5 rounded" loading="lazy" />
         <span class="truncate">{{ hostLabel }}</span>
-        <svg class="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7" />
+        <svg class="h-3 w-3 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7" />
         </svg>
       </div>
     </div>

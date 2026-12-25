@@ -1,5 +1,5 @@
 <template>
-  <div class="mascot-container" :class="`state-${mood}`">
+  <div class="mascot-container" :class="`state-${mood}`" aria-hidden="true">
     <div class="mascot-blob"></div>
     <div class="mascot-body">
       <div class="mascot-face">
@@ -34,7 +34,7 @@ defineProps<{
 
 <style scoped>
 .mascot-container {
-  --size: clamp(220px, 42vw, 360px);
+  --size: clamp(190px, 34vw, 280px);
   --shift-x: 0px;
   --tilt: 0deg;
   --pupil-scale: 1;
@@ -51,46 +51,47 @@ defineProps<{
 }
 
 .mascot-container.state-password {
-  --shift-x: 18px;
+  --shift-x: calc(var(--size) * 0.05);
   --tilt: 2deg;
-  --pupil-x-left: calc(-50% + 26px);
-  --pupil-y-left: calc(-50% + 4px);
-  --pupil-x-right: calc(-50% + 32px);
-  --pupil-y-right: calc(-50% + 3px);
+  --pupil-x-left: calc(-50% + var(--size) * 0.07);
+  --pupil-y-left: calc(-50% + var(--size) * 0.01);
+  --pupil-x-right: calc(-50% + var(--size) * 0.085);
+  --pupil-y-right: calc(-50% + var(--size) * 0.008);
 }
 
 .mascot-container.state-reveal {
-  --pupil-scale: 1.4;
-  --pupil-x-left: calc(-50% + 22px);
-  --pupil-y-left: calc(-50% + 2px);
-  --pupil-x-right: calc(-50% + 28px);
-  --pupil-y-right: calc(-50% + 1px);
+  --pupil-scale: 1.32;
+  --pupil-x-left: calc(-50% + var(--size) * 0.055);
+  --pupil-y-left: calc(-50% + var(--size) * 0.008);
+  --pupil-x-right: calc(-50% + var(--size) * 0.07);
+  --pupil-y-right: calc(-50% + var(--size) * 0.005);
 }
 
 .mascot-blob {
-  width: calc(var(--size) * 0.9);
-  height: calc(var(--size) * 0.9);
+  width: calc(var(--size) * 0.88);
+  height: calc(var(--size) * 0.88);
   border-radius: 46% 54% 52% 48% / 58% 62% 38% 42%;
-  background: radial-gradient(circle at 30% 30%, rgba(167, 243, 208, 0.6), rgba(16, 185, 129, 0.15));
-  filter: blur(25px);
-  transform: translateX(calc(var(--shift-x) * 0.35));
+  background: radial-gradient(circle at 30% 30%, rgba(15, 94, 77, 0.16), rgba(203, 227, 218, 0.08));
+  filter: blur(22px);
+  transform: translateX(calc(var(--shift-x) * 0.3));
 }
 
 .mascot-body {
   position: absolute;
-  width: calc(var(--size) * 0.75);
-  height: calc(var(--size) * 0.75);
+  width: calc(var(--size) * 0.74);
+  height: calc(var(--size) * 0.74);
   border-radius: 45% 45% 40% 40% / 60% 60% 40% 40%;
-  background: linear-gradient(160deg, #f0fdf4, #d1fae5 65%, #99f6e4);
+  background: linear-gradient(165deg, #f5faf7 0%, #dbeee5 62%, #c3e2d4 100%);
+  border: 1px solid rgba(15, 94, 77, 0.12);
   box-shadow:
-    0 24px 40px rgba(14, 116, 144, 0.18),
-    inset 0 2px 5px rgba(255, 255, 255, 0.7);
+    0 18px 34px -12px rgba(20, 32, 27, 0.14),
+    inset 0 2px 5px rgba(255, 255, 255, 0.85);
   display: grid;
   grid-template-rows: auto 1fr;
   place-items: center;
   padding: calc(var(--size) * 0.08);
   transform: translateX(var(--shift-x)) rotate(var(--tilt));
-  transition: transform 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+  transition: transform 0.4s cubic-bezier(0.22, 1, 0.36, 1);
   animation: float 6s ease-in-out infinite;
 }
 
@@ -107,22 +108,21 @@ defineProps<{
   width: calc(var(--size) * 0.22);
   height: calc(var(--size) * 0.22);
   border-radius: 999px;
-  background: white;
-  box-shadow:
-    inset 0 -2px 4px rgba(30, 64, 175, 0.12),
-    0 6px 14px rgba(13, 148, 136, 0.22);
+  background: #ffffff;
+  border: 1px solid rgba(15, 94, 77, 0.1);
+  box-shadow: 0 4px 10px rgba(20, 32, 27, 0.08);
 }
 
 .eye .pupil {
   position: absolute;
   top: 50%;
   left: 50%;
-  width: calc(var(--size) * 0.09);
-  height: calc(var(--size) * 0.09);
+  width: calc(var(--size) * 0.088);
+  height: calc(var(--size) * 0.088);
   border-radius: 50%;
-  background: linear-gradient(145deg, #0f172a, #0f172a);
+  background: #14201b;
   transform: translate(var(--pupil-x-left), var(--pupil-y-left)) scale(var(--pupil-scale));
-  transition: transform 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+  transition: transform 0.4s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .eye.right .pupil {
@@ -131,42 +131,34 @@ defineProps<{
 
 .eye .shine {
   position: absolute;
-  top: 30%;
-  left: 35%;
-  width: calc(var(--size) * 0.04);
-  height: calc(var(--size) * 0.04);
+  top: 28%;
+  left: 34%;
+  width: calc(var(--size) * 0.036);
+  height: calc(var(--size) * 0.036);
   border-radius: 50%;
-  background: rgba(255, 255, 255, 0.9);
-}
-
-.mascot-container.state-reveal .eye {
-  box-shadow:
-    inset 0 -2px 4px rgba(30, 64, 175, 0.18),
-    0 8px 18px rgba(13, 148, 136, 0.32);
+  background: rgba(255, 255, 255, 0.92);
 }
 
 .mascot-container.state-idle .eye.left .pupil {
-  animation: pupil-drift-left 6s ease-in-out infinite;
+  animation: pupil-drift-left 6.5s ease-in-out infinite;
 }
 
 .mascot-container.state-idle .eye.right .pupil {
-  animation: pupil-drift-right 6s ease-in-out infinite;
+  animation: pupil-drift-right 6.5s ease-in-out infinite;
 }
 
 .mascot-mouth {
   margin-top: calc(var(--size) * 0.04);
-  width: calc(var(--size) * 0.2);
-  height: calc(var(--size) * 0.1);
+  width: calc(var(--size) * 0.19);
+  height: calc(var(--size) * 0.09);
   border-radius: 0 0 50% 50%;
-  background: linear-gradient(180deg, rgba(15, 118, 110, 0.55), rgba(13, 148, 136, 0.75));
-  box-shadow: inset 0 -2px 2px rgba(6, 95, 70, 0.3);
-  transition: height 0.35s cubic-bezier(0.22, 1, 0.36, 1), border-radius 0.35s cubic-bezier(0.22, 1, 0.36, 1);
+  background: linear-gradient(180deg, rgba(15, 94, 77, 0.55), rgba(15, 94, 77, 0.78));
+  transition: height 0.3s cubic-bezier(0.22, 1, 0.36, 1), border-radius 0.3s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .mascot-container.state-reveal .mascot-mouth {
-  height: calc(var(--size) * 0.2);
+  height: calc(var(--size) * 0.16);
   border-radius: 45% 45% 55% 55%;
-  background: linear-gradient(180deg, rgba(13, 148, 136, 0.7), rgba(6, 95, 70, 0.8));
 }
 
 .mascot-hands {
@@ -179,11 +171,11 @@ defineProps<{
 
 .hand {
   width: calc(var(--size) * 0.16);
-  height: calc(var(--size) * 0.12);
+  height: calc(var(--size) * 0.11);
   border-radius: 60% 40% 50% 50%;
-  background: linear-gradient(120deg, rgba(16, 185, 129, 0.35), rgba(52, 211, 153, 0.65));
-  box-shadow: inset 0 1px 3px rgba(255, 255, 255, 0.6);
-  animation: hand-wave 5s ease-in-out infinite;
+  background: linear-gradient(120deg, rgba(15, 94, 77, 0.18), rgba(100, 168, 153, 0.42));
+  box-shadow: inset 0 1px 3px rgba(255, 255, 255, 0.7);
+  animation: hand-wave 5.5s ease-in-out infinite;
 }
 
 .hand-right {
@@ -199,97 +191,49 @@ defineProps<{
 
 .sparkles span {
   position: absolute;
-  width: calc(var(--size) * 0.08);
-  height: calc(var(--size) * 0.08);
+  width: calc(var(--size) * 0.06);
+  height: calc(var(--size) * 0.06);
   border-radius: 50%;
-  background: radial-gradient(circle, rgba(209, 250, 229, 0.9), rgba(110, 231, 183, 0));
-  animation: twinkle 6s ease-in-out infinite;
+  background: radial-gradient(circle, rgba(15, 94, 77, 0.28), rgba(15, 94, 77, 0));
+  animation: twinkle 6.5s ease-in-out infinite;
 }
 
-.sparkles span:nth-child(1) {
-  top: 12%;
-  left: 18%;
-}
-
-.sparkles span:nth-child(2) {
-  top: 8%;
-  right: 8%;
-  animation-delay: 1.8s;
-}
-
-.sparkles span:nth-child(3) {
-  bottom: 10%;
-  right: 20%;
-  animation-delay: 3.1s;
-}
+.sparkles span:nth-child(1) { top: 12%; left: 16%; }
+.sparkles span:nth-child(2) { top: 10%; right: 10%; animation-delay: 1.8s; }
+.sparkles span:nth-child(3) { bottom: 12%; right: 18%; animation-delay: 3.1s; }
 
 @keyframes float {
-  0%,
-  100% {
-    transform: translateX(var(--shift-x)) rotate(var(--tilt)) translateY(0px);
-  }
-  50% {
-    transform: translateX(calc(var(--shift-x) + 4px)) rotate(var(--tilt)) translateY(-12px);
-  }
+  0%, 100% { transform: translateX(var(--shift-x)) rotate(var(--tilt)) translateY(0px); }
+  50% { transform: translateX(calc(var(--shift-x) + 3px)) rotate(var(--tilt)) translateY(-8px); }
 }
 
 @keyframes hand-wave {
-  0%,
-  100% {
-    transform: rotate(0deg) scale(1);
-  }
-  50% {
-    transform: rotate(6deg) scale(1.04);
-  }
+  0%, 100% { transform: rotate(0deg) scale(1); }
+  50% { transform: rotate(5deg) scale(1.03); }
 }
 
 @keyframes twinkle {
-  0%,
-  100% {
-    opacity: 0.2;
-    transform: scale(0.5);
-  }
-  50% {
-    opacity: 1;
-    transform: scale(1);
-  }
+  0%, 100% { opacity: 0.2; transform: scale(0.6); }
+  50% { opacity: 0.9; transform: scale(1); }
 }
 
 @keyframes pupil-drift-left {
-  0%,
-  100% {
-    transform: translate(-50%, -50%) scale(var(--pupil-scale));
-  }
-  20% {
-    transform: translate(calc(-50% + 12px), calc(-50% - 8px)) scale(var(--pupil-scale));
-  }
-  45% {
-    transform: translate(calc(-50% - 10px), calc(-50% + 4px)) scale(var(--pupil-scale));
-  }
-  70% {
-    transform: translate(calc(-50% + 8px), calc(-50% + 6px)) scale(var(--pupil-scale));
-  }
+  0%, 100% { transform: translate(-50%, -50%) scale(var(--pupil-scale)); }
+  25% { transform: translate(calc(-50% + 9px), calc(-50% - 5px)) scale(var(--pupil-scale)); }
+  55% { transform: translate(calc(-50% - 7px), calc(-50% + 3px)) scale(var(--pupil-scale)); }
+  75% { transform: translate(calc(-50% + 5px), calc(-50% + 4px)) scale(var(--pupil-scale)); }
 }
 
 @keyframes pupil-drift-right {
-  0%,
-  100% {
-    transform: translate(-50%, -50%) scale(var(--pupil-scale));
-  }
-  20% {
-    transform: translate(calc(-50% + 8px), calc(-50% - 6px)) scale(var(--pupil-scale));
-  }
-  45% {
-    transform: translate(calc(-50% - 14px), calc(-50% + 5px)) scale(var(--pupil-scale));
-  }
-  70% {
-    transform: translate(calc(-50% + 10px), calc(-50% + 3px)) scale(var(--pupil-scale));
-  }
+  0%, 100% { transform: translate(-50%, -50%) scale(var(--pupil-scale)); }
+  25% { transform: translate(calc(-50% + 6px), calc(-50% - 4px)) scale(var(--pupil-scale)); }
+  55% { transform: translate(calc(-50% - 10px), calc(-50% + 3px)) scale(var(--pupil-scale)); }
+  75% { transform: translate(calc(-50% + 7px), calc(-50% + 2px)) scale(var(--pupil-scale)); }
 }
 
-@media (max-width: 640px) {
+@media (max-width: 1023px) {
   .mascot-container {
-    --size: clamp(200px, 60vw, 280px);
+    --size: 76px;
   }
 }
 </style>

@@ -13,10 +13,10 @@ const placeholders = computed(() => Array.from({ length: Math.max(1, props.lines
     <div
       v-for="(placeholder, index) in placeholders"
       :key="placeholder"
-      class="relative h-3 overflow-hidden rounded-full bg-ink-100/70"
+      class="relative h-3 overflow-hidden rounded-full bg-paper-muted"
       :class="index === placeholders.length - 1 ? 'w-2/3' : 'w-full'"
     >
-      <span class="shimmer"></span>
+      <span class="shimmer" />
     </div>
   </div>
 </template>
@@ -26,7 +26,7 @@ const placeholders = computed(() => Array.from({ length: Math.max(1, props.lines
   position: absolute;
   inset: 0;
   transform: translateX(-100%);
-  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.65), transparent);
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.72), transparent);
   animation: shimmer 1.5s ease-in-out infinite;
 }
 

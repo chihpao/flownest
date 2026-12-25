@@ -56,17 +56,26 @@ const authorFollowPending = computed(() => !!followPending.value[safeAuthorId.va
 
 const authorName = ref('')
 const authorAvatar = ref<string | null>(null)
+const authorAvatarError = ref(false)
+
+watch(authorAvatar, () => {
+  authorAvatarError.value = false
+})
+
+function formatErrorMessage(err: unknown): string {
+  const raw = (err as { message?: string } | null)?.message ?? String(err ?? '')
+  if (/requires an index/i.test(raw)) {
+    return '此頁面暫時無法載入貼文，請稍後再試或返回動態牆。'
+  }
+  return raw || '載入資料時發生問題，請稍後再試。'
+}
 
 function toMillis(value: any): number | null {
   if (!value) return null
   if (typeof value === 'number') return value
   if (value instanceof Date) return value.getTime()
   if (typeof value.toMillis === 'function') {
-    try {
-      return value.toMillis()
-    } catch {
-      return null
-    }
+    try { return value.toMillis() } catch { return null }
   }
   return null
 }
@@ -84,12 +93,8 @@ function mapDoc(docSnap: DocumentSnapshot): AuthorPost {
   const liked = !!likedLookup.value[id]
   const finishedLabel = data.finishedAt ? formatTimestamp(data.finishedAt) : null
 
-  if (!authorName.value) {
-    authorName.value = data.authorName ?? '匿名使用者'
-  }
-  if (!authorAvatar.value) {
-    authorAvatar.value = data.authorAvatar ?? null
-  }
+  if (!authorName.value) authorName.value = data.authorName ?? '匿名使用者'
+  if (!authorAvatar.value) authorAvatar.value = data.authorAvatar ?? null
 
   return {
     id,
@@ -148,7 +153,7 @@ function attachListener() {
     }
   }, (err) => {
     loading.value = false
-    error.value = err?.message ?? String(err)
+    error.value = formatErrorMessage(err)
   })
 }
 
@@ -182,6 +187,7 @@ async function loadInitial() {
   likeOverrides.value = {}
   authorName.value = ''
   authorAvatar.value = null
+  authorAvatarError.value = false
   await refreshRelationships()
   attachListener()
 }
@@ -215,11 +221,9 @@ async function loadMore() {
     const existingIds = new Set([...headDocs.value, ...olderDocs.value].map((doc) => doc.id))
     const newDocs = snap.docs.filter((doc) => !existingIds.has(doc.id))
     olderDocs.value = [...olderDocs.value, ...newDocs]
-    if (snap.size < PAGE_SIZE) {
-      hasMore.value = false
-    }
+    if (snap.size < PAGE_SIZE) hasMore.value = false
   } catch (err: any) {
-    error.value = err?.message ?? String(err)
+    error.value = formatErrorMessage(err)
   } finally {
     loadingMore.value = false
   }
@@ -237,7 +241,7 @@ async function toggleLike(postId: string, liked: boolean) {
     likeOverrides.value = { ...likeOverrides.value, [postId]: result.likeCount }
     likedLookup.value = { ...likedLookup.value, [postId]: !liked }
   } catch (err: any) {
-    error.value = err?.message ?? String(err)
+    error.value = formatErrorMessage(err)
   } finally {
     const updated = { ...likePending.value }
     delete updated[postId]
@@ -254,14 +258,11 @@ async function toggleFollow(currentlyFollowing: boolean) {
   if (followPending.value[safeAuthorId.value]) return
   followPending.value = { ...followPending.value, [safeAuthorId.value]: true }
   try {
-    if (currentlyFollowing) {
-      await unfollowUser(safeAuthorId.value)
-    } else {
-      await followUser(safeAuthorId.value)
-    }
+    if (currentlyFollowing) await unfollowUser(safeAuthorId.value)
+    else await followUser(safeAuthorId.value)
     followLookup.value = { ...followLookup.value, [safeAuthorId.value]: !currentlyFollowing }
   } catch (err: any) {
-    error.value = err?.message ?? String(err)
+    error.value = formatErrorMessage(err)
   } finally {
     const updated = { ...followPending.value }
     delete updated[safeAuthorId.value]
@@ -291,92 +292,95 @@ watch(() => auth.user?.uid, async () => {
 </script>
 
 <template>
-  <main class="min-h-screen bg-gradient-to-b from-slate-50 via-white to-emerald-50 pb-24">
-    <section class="mx-auto w-full max-w-5xl space-y-8 px-4 sm:px-6 lg:px-8">
-      <div class="flex flex-col gap-4 rounded-3xl border border-emerald-100 bg-white/95 p-6 shadow-xl shadow-emerald-100/60 md:flex-row md:items-center md:justify-between">
-        <div class="flex items-center gap-4">
-          <span
-            v-if="authorAvatar"
-            class="h-16 w-16 overflow-hidden rounded-full border border-emerald-200"
-          >
-            <img :src="authorAvatar" :alt="`${authorName} avatar`" class="h-full w-full object-cover" />
-          </span>
-          <span v-else class="grid h-16 w-16 place-content-center rounded-full bg-emerald-100 text-lg font-semibold text-emerald-600">
-            {{ (authorName || '用戶').slice(0, 1) }}
-          </span>
-          <div>
-            <h1 class="text-2xl font-semibold text-slate-900">{{ authorName || '使用者' }}</h1>
-            <p class="text-sm text-slate-500">分享他的專注成果與節奏</p>
-          </div>
-        </div>
-        <div class="flex flex-wrap items-center gap-3">
-          <button
-            type="button"
-            class="rounded-full border border-slate-200 px-4 py-2 text-sm text-slate-600 hover:bg-slate-100"
-            @click="goBackToWall"
-          >
-            返回留言牆
-          </button>
-          <button
-            v-if="canFollowAuthor"
-            type="button"
-            class="rounded-full border px-4 py-2 text-sm font-semibold transition"
-            :class="authorFollowing ? 'border-emerald-400 bg-emerald-50 text-emerald-700' : 'border-emerald-300 text-emerald-600 hover:bg-emerald-50'"
-            :disabled="authorFollowPending"
-            @click="toggleFollow(authorFollowing)"
-          >
-            {{ authorFollowing ? '已追蹤' : '追蹤作者' }}
-          </button>
+  <div class="space-y-6 animate-fade-up">
+    <section class="paper-card flex flex-col gap-4 p-6 sm:flex-row sm:items-center sm:justify-between">
+      <div class="flex items-center gap-4">
+        <span
+          v-if="authorAvatar && !authorAvatarError"
+          class="h-14 w-14 shrink-0 overflow-hidden rounded-full border border-paper-line"
+        >
+          <img :src="authorAvatar" :alt="`${authorName} avatar`" class="h-full w-full object-cover" @error="authorAvatarError = true" />
+        </span>
+        <span
+          v-else
+          class="grid h-14 w-14 shrink-0 place-content-center rounded-full border border-paper-mist-line bg-paper-mist text-lg font-semibold text-paper-pine"
+        >
+          {{ (authorName || '友').slice(0, 1).toUpperCase() }}
+        </span>
+        <div>
+          <h1 class="text-xl font-semibold tracking-tight text-paper-ink sm:text-2xl">{{ authorName || '專注夥伴' }}</h1>
+          <p class="text-sm text-paper-secondary">分享他的專注成果與日常節奏</p>
         </div>
       </div>
 
-      <div v-if="error" class="rounded-3xl border border-rose-200 bg-rose-50/80 p-6 text-sm text-rose-600 shadow-sm">
-        {{ error }}
-      </div>
-
-      <div v-else-if="loading" class="grid place-content-center rounded-3xl border border-slate-200 bg-white/80 p-12 text-sm text-slate-400 shadow-inner">
-        正在載入貼文...
-      </div>
-
-      <div v-else-if="posts.length === 0" class="rounded-3xl border border-emerald-100 bg-white/95 p-12 text-center shadow-lg shadow-emerald-100/60">
-        <p class="text-base font-semibold text-emerald-600">這位作者還沒有分享任何貼文。</p>
-        <p class="mt-2 text-sm text-emerald-600/80">追蹤他，第一時間獲得新分享！</p>
-      </div>
-
-      <ul v-else class="space-y-5">
-        <li v-for="post in posts" :key="post.id">
-          <PostCard
-            :author-id="post.authorId"
-            :author-name="post.authorName"
-            :author-avatar="post.authorAvatar"
-            :content-text="post.contentText"
-            :created-at-label="post.createdAtLabel"
-            :image-url="post.imageUrl"
-            :like-count="post.likeCount"
-            :liked="post.liked"
-            :like-pending="post.likePending"
-            :can-like="post.canLike"
-            :can-follow="false"
-            :following="false"
-            :follow-pending="false"
-            :duration-sec="post.durationSec"
-            :finished-at-label="post.finishedAtLabel"
-            @toggle-like="toggleLike(post.id, post.liked)"
-          />
-        </li>
-      </ul>
-
-      <div v-if="posts.length && hasMore" class="flex justify-center pt-2">
+      <div class="flex flex-wrap items-center gap-2.5">
         <button
           type="button"
-          class="rounded-full border border-emerald-200 px-6 py-2 text-sm font-semibold text-emerald-600 transition hover:bg-emerald-50 disabled:opacity-60"
-          :disabled="loadingMore"
-          @click="loadMore"
+          class="min-h-[40px] rounded-full border border-paper-line bg-paper-surface px-4 py-2 text-sm font-medium text-paper-secondary transition hover:border-paper-pine/35 hover:text-paper-ink"
+          @click="goBackToWall"
         >
-          {{ loadingMore ? '載入中...' : '載入更多' }}
+          返回動態牆
+        </button>
+        <button
+          v-if="canFollowAuthor"
+          type="button"
+          class="min-h-[40px] rounded-full border px-4 py-2 text-sm font-semibold transition"
+          :class="authorFollowing
+            ? 'border-paper-mist-line bg-paper-mist text-paper-pine'
+            : 'border-paper-pine bg-paper-pine text-white hover:bg-paper-pine-hover'"
+          :disabled="authorFollowPending"
+          @click="toggleFollow(authorFollowing)"
+        >
+          {{ authorFollowing ? '已追蹤' : '追蹤作者' }}
         </button>
       </div>
     </section>
-  </main>
-</template>
 
+    <div v-if="error" class="break-words [overflow-wrap:anywhere] rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">
+      {{ error }}
+    </div>
+
+    <div v-else-if="loading" class="paper-card grid place-content-center p-12 text-sm text-paper-subtle">
+      正在載入貼文…
+    </div>
+
+    <div v-else-if="posts.length === 0" class="paper-card p-10 text-center">
+      <p class="text-base font-semibold text-paper-ink">這位夥伴還沒有分享任何貼文</p>
+      <p class="mt-1.5 text-sm text-paper-secondary">追蹤他，第一時間看見未來的專注更新。</p>
+    </div>
+
+    <ul v-else class="space-y-4">
+      <li v-for="post in posts" :key="post.id">
+        <PostCard
+          :author-id="post.authorId"
+          :author-name="post.authorName"
+          :author-avatar="post.authorAvatar"
+          :content-text="post.contentText"
+          :created-at-label="post.createdAtLabel"
+          :image-url="post.imageUrl"
+          :like-count="post.likeCount"
+          :liked="post.liked"
+          :like-pending="post.likePending"
+          :can-like="post.canLike"
+          :can-follow="false"
+          :following="false"
+          :follow-pending="false"
+          :duration-sec="post.durationSec"
+          :finished-at-label="post.finishedAtLabel"
+          @toggle-like="toggleLike(post.id, post.liked)"
+        />
+      </li>
+    </ul>
+
+    <div v-if="posts.length && hasMore" class="flex justify-center pt-2">
+      <button
+        type="button"
+        class="min-h-[42px] rounded-full border border-paper-line bg-paper-surface px-6 py-2 text-sm font-semibold text-paper-ink transition hover:border-paper-pine/40 hover:bg-paper-mist/60 disabled:opacity-50"
+        :disabled="loadingMore"
+        @click="loadMore"
+      >
+        {{ loadingMore ? '載入中…' : '載入更多' }}
+      </button>
+    </div>
+  </div>
+</template>

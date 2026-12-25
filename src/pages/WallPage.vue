@@ -53,16 +53,20 @@ const followingIdSet = computed(() => new Set(followingIds.value))
 const currentUid = computed(() => auth.user?.uid ?? null)
 const isAuthed = computed(() => auth.isAuthed)
 
+function formatErrorMessage(err: unknown): string {
+  const raw = (err as { message?: string } | null)?.message ?? String(err ?? '')
+  if (/requires an index/i.test(raw)) {
+    return '此頁面暫時無法載入貼文，請稍後再試或重新整理。'
+  }
+  return raw || '載入資料時發生問題，請稍後再試。'
+}
+
 function toMillis(value: any): number | null {
   if (!value) return null
   if (typeof value === 'number') return value
   if (value instanceof Date) return value.getTime()
   if (typeof value.toMillis === 'function') {
-    try {
-      return value.toMillis()
-    } catch {
-      return null
-    }
+    try { return value.toMillis() } catch { return null }
   }
   return null
 }
@@ -149,7 +153,7 @@ function attachListener() {
     }
   }, (err) => {
     loading.value = false
-    error.value = err?.message ?? String(err)
+    error.value = formatErrorMessage(err)
   })
 }
 
@@ -218,14 +222,14 @@ async function loadMore() {
       hasMore.value = false
     }
   } catch (err: any) {
-    error.value = err?.message ?? String(err)
+    error.value = formatErrorMessage(err)
   } finally {
     loadingMore.value = false
   }
 }
 
 function handlePosted() {
-  notice.value = '已發布貼文！'
+  notice.value = '已發布貼文。'
   window.setTimeout(() => {
     notice.value = ''
   }, 3000)
@@ -243,7 +247,7 @@ async function toggleLike(postId: string, liked: boolean) {
     likeOverrides.value = { ...likeOverrides.value, [postId]: result.likeCount }
     likedLookup.value = { ...likedLookup.value, [postId]: !liked }
   } catch (err: any) {
-    error.value = err?.message ?? String(err)
+    error.value = formatErrorMessage(err)
   } finally {
     const updated = { ...likePending.value }
     delete updated[postId]
@@ -274,7 +278,7 @@ async function toggleFollow(authorId: string, following: boolean) {
       followingIds.value = followingIds.value.filter((id) => id !== authorId)
     }
   } catch (err: any) {
-    error.value = err?.message ?? String(err)
+    error.value = formatErrorMessage(err)
   } finally {
     const updated = { ...followPending.value }
     delete updated[authorId]
@@ -291,9 +295,7 @@ onBeforeUnmount(() => {
 })
 
 watch(isAuthed, (authed) => {
-  if (!authed) {
-    viewMode.value = 'all'
-  }
+  if (!authed) viewMode.value = 'all'
 })
 
 watch(() => auth.user?.uid, async () => {
@@ -302,122 +304,138 @@ watch(() => auth.user?.uid, async () => {
 </script>
 
 <template>
-  <main class="min-h-screen bg-gradient-to-b from-emerald-50 via-white to-slate-50 pb-24">
-    <section class="mx-auto w-full max-w-6xl space-y-10 px-4 sm:px-6 lg:px-8">
+  <div class="space-y-8 animate-fade-up">
+    <header class="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+      <div class="space-y-1.5">
+        <p class="text-[11px] font-semibold uppercase tracking-[0.2em] text-paper-pine">Community Wall</p>
+        <h1 class="text-2xl font-semibold tracking-tight text-paper-ink sm:text-3xl">社群動態牆</h1>
+        <p class="text-sm text-paper-secondary">看見彼此的專注腳步，互相留下安靜的鼓勵。</p>
+      </div>
 
-      <div class="grid gap-8 lg:grid-cols-[minmax(0,1.65fr)_minmax(260px,1fr)] lg:items-start">
-        <div class="space-y-6">
-          <div v-if="notice" class="rounded-2xl border border-emerald-200 bg-emerald-50/80 px-4 py-3 text-sm text-emerald-700 shadow-sm">
-            {{ notice }}
-          </div>
-          <div v-if="error" class="rounded-2xl border border-rose-200 bg-rose-50/80 px-4 py-3 text-sm text-rose-600 shadow-sm">
-            {{ error }}
-          </div>
+      <div class="chip-toggle self-start sm:self-auto" role="tablist" aria-label="動態篩選">
+        <button
+          type="button"
+          role="tab"
+          :aria-selected="viewMode === 'all'"
+          class="min-h-[36px] rounded-full px-4 py-1.5 text-sm font-medium transition"
+          :class="viewMode === 'all' ? 'bg-paper-pine text-white shadow-sm' : 'text-paper-secondary hover:text-paper-ink'"
+          @click="viewMode = 'all'"
+        >
+          全部貼文
+        </button>
+        <button
+          type="button"
+          role="tab"
+          :aria-selected="viewMode === 'circle'"
+          class="min-h-[36px] rounded-full px-4 py-1.5 text-sm font-medium transition"
+          :class="[
+            viewMode === 'circle' ? 'bg-paper-pine text-white shadow-sm' : 'text-paper-secondary hover:text-paper-ink',
+            !isAuthed ? 'opacity-65' : '',
+          ]"
+          @click="isAuthed ? (viewMode = 'circle') : pushLogin('support').catch(() => {})"
+        >
+          我的圈子
+        </button>
+      </div>
+    </header>
 
-          <div class="flex flex-wrap items-center gap-3 rounded-3xl border border-emerald-100 bg-white/90 px-4 py-3 text-sm text-emerald-600 shadow-sm">
-            <div class="inline-flex rounded-full bg-emerald-50/80 p-1 text-sm font-semibold">
-              <button
-                type="button"
-                class="rounded-full px-4 py-1.5 transition focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-300"
-                :class="viewMode === 'all' ? 'bg-emerald-500 text-white shadow' : 'text-emerald-600 hover:bg-emerald-100/80'"
-                @click="viewMode = 'all'"
-              >
-                全部貼文
-              </button>
-              <button
-                type="button"
-                class="rounded-full px-4 py-1.5 transition focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-300"
-                :class="[viewMode === 'circle' ? 'bg-emerald-500 text-white shadow' : 'text-emerald-600 hover:bg-emerald-100/80', !isAuthed ? 'opacity-60 cursor-not-allowed' : '']"
-                @click="isAuthed ? (viewMode = 'circle') : pushLogin('support').catch(() => {})"
-              >
-                我的圈子
-              </button>
-            </div>
-            <p v-if="viewMode === 'circle'" class="text-xs text-emerald-600/80">{{ isAuthed ? (followingIds.length ? '尚未追蹤任何人，先到全部貼文找靈感吧。' : '追蹤幾位夥伴後就能看到他們的最新動態。') : '登入後即可查看你的圈子。' }}</p>
-          </div>
-
-
-          <div v-if="loading" class="grid place-content-center rounded-3xl border border-slate-200 bg-white/80 p-12 text-sm text-slate-400 shadow-inner">
-            載入最新貼文...
-          </div>
-
-          <div v-else-if="visiblePosts.length === 0" class="space-y-4 rounded-3xl border border-emerald-100 bg-white/95 p-12 text-center shadow-lg shadow-emerald-100/60">
-            <p class="text-base font-semibold text-emerald-600">{{ viewMode === 'circle' ? '圈內好友暫時還沒有動態' : '目前還沒有最新貼文' }}</p>
-            <p class="text-sm text-emerald-600/80">
-              {{ viewMode === 'circle'
-                ? (followingIds.length
-                    ? '等等大家更新，或切換回全部貼文看看其他人的分享。'
-                    : '先到全部貼文逛逛，追蹤幾位讓你有感覺的伴侶吧。')
-                : '成為第一個分享專注成果的人吧！' }}
-            </p>
-            <button
-              v-if="viewMode === 'circle'"
-              type="button"
-              class="inline-flex rounded-full bg-emerald-500 px-5 py-2 text-sm font-semibold text-white shadow transition hover:bg-emerald-400"
-              @click="viewMode = 'all'"
-            >
-              查看全部貼文
-            </button>
-          </div>
-          <ul v-else class="space-y-5">
-            <li v-for="post in visiblePosts" :key="post.id">
-              <PostCard
-                :author-id="post.authorId"
-                :author-name="post.authorName"
-                :author-avatar="post.authorAvatar"
-                :content-text="post.contentText"
-                :created-at-label="post.createdAtLabel"
-                :image-url="post.imageUrl"
-                :like-count="post.likeCount"
-                :liked="post.liked"
-                :like-pending="post.likePending"
-                :can-like="post.canLike"
-                :can-follow="post.canFollow"
-                :following="post.following"
-                :follow-pending="post.followPending"
-                :duration-sec="post.durationSec"
-                :finished-at-label="post.finishedAtLabel"
-                @toggle-like="toggleLike(post.id, post.liked)"
-                @toggle-follow="toggleFollow(post.authorId, post.following)"
-              />
-            </li>
-          </ul>
-
-          <div v-if="posts.length && hasMore" class="flex justify-center pt-2">
-            <button
-              type="button"
-              class="rounded-full border border-emerald-200 px-6 py-2 text-sm font-semibold text-emerald-600 transition hover:bg-emerald-50 disabled:opacity-60"
-              :disabled="loadingMore"
-              @click="loadMore"
-            >
-              {{ loadingMore ? '載入中...' : '載入更多' }}
-            </button>
-          </div>
+    <div class="grid gap-6 lg:grid-cols-[minmax(0,1.55fr)_minmax(260px,0.95fr)] lg:items-start">
+      <div class="space-y-5">
+        <div v-if="notice" class="rounded-xl border border-paper-mist-line bg-paper-mist px-4 py-3 text-sm font-medium text-paper-pine">
+          {{ notice }}
+        </div>
+        <div v-if="error" class="break-words [overflow-wrap:anywhere] rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">
+          {{ error }}
         </div>
 
-        <aside class="space-y-6">
-          <NewPostBar @posted="handlePosted" />
+        <p v-if="viewMode === 'circle'" class="text-xs text-paper-subtle">
+          {{ isAuthed
+            ? (followingIds.length ? `正在追蹤 ${followingIds.length} 位專注夥伴` : '追蹤幾位夥伴後就能看到他們的最新動態。')
+            : '登入後即可查看你的圈子。' }}
+        </p>
 
-          <section class="rounded-3xl border border-emerald-100 bg-white/95 p-6 shadow-lg shadow-emerald-100/60">
-            <h2 class="text-sm font-semibold uppercase tracking-[0.3em] text-emerald-500">分享小提醒</h2>
-            <ul class="mt-3 space-y-2 text-sm text-slate-600">
-              <li class="flex gap-2">
-                <span class="mt-1 h-1.5 w-1.5 rounded-full bg-emerald-400"></span>
-                挑選最近完成的成果，為每段專注留下重點。
-              </li>
-              <li class="flex gap-2">
-                <span class="mt-1 h-1.5 w-1.5 rounded-full bg-emerald-400"></span>
-                簡短描述帶來的改變、學到的事或下一步計畫。
-              </li>
-              <li class="flex gap-2">
-                <span class="mt-1 h-1.5 w-1.5 rounded-full bg-emerald-400"></span>
-                尊重彼此，保持正向互動，讓社群更加溫暖。
-              </li>
-            </ul>
-          </section>
-        </aside>
+        <div v-if="loading" class="paper-card grid place-content-center p-12 text-sm text-paper-subtle">
+          載入最新貼文中…
+        </div>
+
+        <div v-else-if="visiblePosts.length === 0" class="paper-card space-y-3 p-10 text-center">
+          <p class="text-base font-semibold text-paper-ink">
+            {{ viewMode === 'circle' ? '圈內好友暫時還沒有動態' : '目前還沒有最新貼文' }}
+          </p>
+          <p class="mx-auto max-w-sm text-sm text-paper-secondary">
+            {{ viewMode === 'circle'
+              ? (followingIds.length
+                ? '稍後再回來看看，或切換回全部貼文探索其他夥伴的分享。'
+                : '先到全部貼文逛逛，追蹤幾位與你節奏相近的夥伴吧。')
+              : '成為第一個分享專注成果的人吧。' }}
+          </p>
+          <button
+            v-if="viewMode === 'circle'"
+            type="button"
+            class="mt-2 inline-flex min-h-[40px] items-center justify-center rounded-full bg-paper-pine px-5 py-2 text-sm font-semibold text-white transition hover:bg-paper-pine-hover"
+            @click="viewMode = 'all'"
+          >
+            查看全部貼文
+          </button>
+        </div>
+
+        <ul v-else class="space-y-4">
+          <li v-for="post in visiblePosts" :key="post.id">
+            <PostCard
+              :author-id="post.authorId"
+              :author-name="post.authorName"
+              :author-avatar="post.authorAvatar"
+              :content-text="post.contentText"
+              :created-at-label="post.createdAtLabel"
+              :image-url="post.imageUrl"
+              :like-count="post.likeCount"
+              :liked="post.liked"
+              :like-pending="post.likePending"
+              :can-like="post.canLike"
+              :can-follow="post.canFollow"
+              :following="post.following"
+              :follow-pending="post.followPending"
+              :duration-sec="post.durationSec"
+              :finished-at-label="post.finishedAtLabel"
+              @toggle-like="toggleLike(post.id, post.liked)"
+              @toggle-follow="toggleFollow(post.authorId, post.following)"
+            />
+          </li>
+        </ul>
+
+        <div v-if="posts.length && hasMore" class="flex justify-center pt-2">
+          <button
+            type="button"
+            class="min-h-[42px] rounded-full border border-paper-line bg-paper-surface px-6 py-2 text-sm font-semibold text-paper-ink transition hover:border-paper-pine/40 hover:bg-paper-mist/60 hover:text-paper-pine disabled:opacity-50"
+            :disabled="loadingMore"
+            @click="loadMore"
+          >
+            {{ loadingMore ? '載入中…' : '載入更多' }}
+          </button>
+        </div>
       </div>
-    </section>
-  </main>
-</template>
 
+      <aside class="space-y-5 lg:sticky lg:top-24">
+        <NewPostBar @posted="handlePosted" />
+
+        <section class="paper-card p-5">
+          <h2 class="text-[11px] font-semibold uppercase tracking-[0.18em] text-paper-pine">分享小提醒</h2>
+          <ul class="mt-3 space-y-2.5 text-sm text-paper-secondary">
+            <li class="flex gap-2.5">
+              <span class="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-paper-pine/60" />
+              挑選最近完成的成果，為每段專注留下重點。
+            </li>
+            <li class="flex gap-2.5">
+              <span class="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-paper-pine/60" />
+              簡短描述學到的事、心情或下一步計畫。
+            </li>
+            <li class="flex gap-2.5">
+              <span class="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-paper-pine/60" />
+              保持溫和尊重的交流，讓這裡成為安靜的後盾。
+            </li>
+          </ul>
+        </section>
+      </aside>
+    </div>
+  </div>
+</template>

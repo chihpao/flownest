@@ -23,52 +23,46 @@ function runAction(item: ToastMessage) {
 </script>
 
 <template>
-  <div class="pointer-events-none fixed inset-x-0 top-6 z-[1100] flex justify-center px-4 sm:top-8">
-    <TransitionGroup name="toast-slide" tag="div" class="flex w-full max-w-sm flex-col gap-3">
+  <div class="pointer-events-none fixed inset-x-0 top-5 z-[1100] flex justify-center px-4 sm:top-6">
+    <TransitionGroup name="toast-slide" tag="div" class="flex w-full max-w-sm flex-col gap-2.5">
       <article
         v-for="item in toasts"
         :key="item.id"
-        class="pointer-events-auto overflow-hidden rounded-2xl border border-ink-200/50 bg-white/90 p-4 shadow-soft backdrop-blur"
+        class="pointer-events-auto overflow-hidden rounded-2xl border border-paper-line bg-paper-surface/95 p-3.5 shadow-float backdrop-blur"
       >
         <div class="flex items-start gap-3">
           <div
-            class="grid h-10 w-10 place-content-center rounded-full text-white"
+            class="grid h-8 w-8 shrink-0 place-content-center rounded-full text-white"
             :class="{
-              'bg-brand-500': item.type === 'success',
-              'bg-sky-500': item.type === 'info',
-              'bg-rose-500': item.type === 'error',
+              'bg-paper-pine': item.type === 'success',
+              'bg-sky-700': item.type === 'info',
+              'bg-rose-700': item.type === 'error',
             }"
           >
-            <svg class="h-5 w-5" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 20 20">
+            <svg class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 20 20">
               <path stroke-linecap="round" stroke-linejoin="round" :d="iconPath(item.type)" />
             </svg>
           </div>
-          <div class="flex-1 space-y-2">
-            <div class="space-y-1">
-              <h3 class="text-sm font-semibold text-ink-800">
-                {{ item.title }}
-              </h3>
-              <p v-if="item.description" class="text-sm text-ink-600">
-                {{ item.description }}
-              </p>
-            </div>
-            <div v-if="item.action" class="pt-1">
-              <Button
-                variant="ghost"
-                class="px-3 py-1 text-xs"
-                @click="runAction(item)"
-              >
+          <div class="min-w-0 flex-1 space-y-1">
+            <h3 class="text-sm font-semibold text-paper-ink">
+              {{ item.title }}
+            </h3>
+            <p v-if="item.description" class="text-xs leading-relaxed text-paper-secondary">
+              {{ item.description }}
+            </p>
+            <div v-if="item.action" class="pt-1.5">
+              <Button variant="ghost" class="min-h-[32px] px-3 py-1 text-xs" @click="runAction(item)">
                 {{ item.action.label }}
               </Button>
             </div>
           </div>
           <button
             type="button"
-            class="text-ink-300 transition hover:text-ink-500"
+            class="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-paper-subtle transition hover:bg-paper-muted hover:text-paper-ink"
+            aria-label="關閉通知"
             @click="toast.dismiss(item.id)"
-            aria-label="Dismiss"
           >
-            <svg class="h-4 w-4" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8">
+            <svg class="h-3.5 w-3.5" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8">
               <path stroke-linecap="round" d="M4 4l8 8M12 4L4 12" />
             </svg>
           </button>
@@ -81,17 +75,17 @@ function runAction(item: ToastMessage) {
 <style scoped>
 .toast-slide-enter-active,
 .toast-slide-leave-active {
-  transition: all 0.22s ease;
+  transition: all 0.2s ease;
 }
 
 .toast-slide-enter-from {
   opacity: 0;
-  transform: translateY(-8px) scale(0.96);
+  transform: translateY(-8px) scale(0.97);
 }
 
 .toast-slide-leave-to {
   opacity: 0;
-  transform: translateY(-6px) scale(0.96);
+  transform: translateY(-6px) scale(0.97);
 }
 
 .toast-slide-move {

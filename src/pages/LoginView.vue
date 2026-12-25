@@ -103,24 +103,17 @@ function queueRevealReset() {
       return
     }
     const field = passwordField.value
-    if (field && document.activeElement === field) {
-      setMascotMood('password')
-    } else {
-      setMascotMood('idle')
-    }
+    if (field && document.activeElement === field) setMascotMood('password')
+    else setMascotMood('idle')
   }, 1100)
 }
 
 function handleEmailFocus() {
-  if (mascotMood.value !== 'idle') {
-    setMascotMood('idle')
-  }
+  if (mascotMood.value !== 'idle') setMascotMood('idle')
 }
 
 function handlePasswordFocus() {
-  if (mascotMood.value !== 'reveal') {
-    setMascotMood('password')
-  }
+  if (mascotMood.value !== 'reveal') setMascotMood('password')
 }
 
 function handlePasswordBlur() {
@@ -141,38 +134,26 @@ function togglePasswordVisibility() {
 
 onBeforeUnmount(() => {
   if (revealTimer !== null) {
-    if (typeof window !== 'undefined') {
-      window.clearTimeout(revealTimer)
-    }
+    if (typeof window !== 'undefined') window.clearTimeout(revealTimer)
     revealTimer = null
   }
 })
 
 async function doGoogle() {
   busy.value = true
-  try {
-    await auth.loginWithGoogle()
-  } finally {
-    busy.value = false
-  }
+  try { await auth.loginWithGoogle() } finally { busy.value = false }
 }
 
 async function doLogin() {
   if (busy.value) return
   busy.value = true
-  try {
-    await auth.loginWithEmail(email.value.trim(), password.value)
-  } finally {
-    busy.value = false
-  }
+  try { await auth.loginWithEmail(email.value.trim(), password.value) } finally { busy.value = false }
 }
 
 async function handleAvatarSaved(_newAvatar?: string) {
   showAvatarCreator.value = false
   skipAutoRedirect.value = false
-  try {
-    await auth.refreshUser()
-  } catch {}
+  try { await auth.refreshUser() } catch {}
   goRedirect()
 }
 
@@ -225,247 +206,189 @@ async function submitRegister() {
 </script>
 
 <template>
-  <div class="relative min-h-screen overflow-hidden bg-[radial-gradient(circle_at_top_left,rgba(52,211,153,0.25),transparent_60%),radial-gradient(circle_at_bottom_right,rgba(59,130,246,0.22),transparent_55%)]">
-    <div class="absolute inset-0 -z-10 bg-gradient-to-br from-emerald-50 via-white to-sky-50"></div>
-    <main class="relative z-10 flex min-h-screen w-full items-center justify-center px-4 py-10 sm:px-8">
-      <div class="grid w-full max-w-6xl items-stretch gap-10 lg:grid-cols-[1.05fr_0.95fr]">
-        <section class="relative overflow-hidden rounded-[2.5rem] border border-white/50 bg-gradient-to-br from-emerald-200/60 via-white/75 to-sky-100/55 p-8 shadow-[0_45px_90px_-45px_rgba(16,185,129,0.4)] sm:p-12">
-          <div class="pointer-events-none absolute inset-4 rounded-[2.2rem] border border-white/60 backdrop-blur-xl"></div>
-          <div class="relative flex h-full flex-col items-center justify-center gap-6">
-            <LoginMascot :mood="mascotMood" />
-          </div>
-        </section>
+  <section class="flex min-h-[calc(100dvh-72px-57px)] w-full items-center justify-center bg-paper-bg px-4 py-5 pb-20 sm:px-6 lg:px-8 lg:py-6">
+    <div class="grid w-full max-w-5xl items-stretch gap-4 sm:gap-6 lg:grid-cols-[0.95fr_1.05fr]">
+      <!-- Quiet Sage Mascot Stage -->
+      <section class="paper-card flex flex-row items-center justify-start gap-4 bg-paper-mist/55 p-4 text-left lg:flex-col lg:justify-center lg:gap-4 lg:p-8 lg:text-center">
+        <LoginMascot :mood="mascotMood" class="shrink-0" />
+        <div class="space-y-1">
+          <p class="text-sm font-semibold text-paper-ink">靜謐專注，隨時回來</p>
+          <p class="text-xs text-paper-secondary">輸入密碼時，小夥伴會悄悄轉頭幫你把關。</p>
+        </div>
+      </section>
 
-        <section class="relative overflow-hidden rounded-[2.5rem] border border-slate-200/60 bg-white/90 p-6 shadow-[0_35px_60px_rgba(15,118,110,0.18)] sm:p-10">
-          <div class="space-y-6">
-            <header class="space-y-3">
-              <h1 class="text-3xl font-bold text-slate-900 sm:text-4xl">登入 FlowNest</h1>
-              <div class="space-y-2 rounded-2xl border border-emerald-200 bg-emerald-50/80 p-4 text-sm text-emerald-700 sm:text-base">
-                <span class="text-xs font-semibold uppercase tracking-[0.3em] text-emerald-500">登入理由</span>
-                <p class="font-semibold text-emerald-700">{{ reasonMessage }}</p>
-                <p v-if="hasExplicitRedirect" class="text-xs text-emerald-600">
-                  完成後將自動回到 <span class="font-mono text-emerald-700">{{ redirectLabel }}</span>
-                </p>
-              </div>
-            </header>
-
-            <button
-              class="flex w-full items-center justify-center gap-3 rounded-2xl border border-slate-200 bg-white px-4 py-3 text-sm font-semibold text-slate-700 shadow transition hover:border-emerald-200 hover:text-emerald-600 hover:shadow-md disabled:opacity-60 sm:text-base"
-              :disabled="busy"
-              @click="doGoogle"
-            >
-              <span class="flex h-5 w-5 items-center justify-center rounded-full bg-gradient-to-br from-emerald-400 to-sky-400 text-xs font-bold text-white">
-                G
-              </span>
-              使用 Google 一鍵登入
-            </button>
-
-            <div class="text-center text-xs uppercase tracking-[0.4em] text-slate-400 sm:text-sm">
-              或是使用 Email / 密碼
+      <!-- Clean Warm Paper Auth Card -->
+      <section class="paper-card p-5 sm:p-7">
+        <div class="space-y-3.5 sm:space-y-5">
+          <header class="space-y-2 sm:space-y-3">
+            <p class="text-[11px] font-semibold uppercase tracking-[0.2em] text-paper-pine">Welcome Back</p>
+            <h1 class="text-2xl font-semibold tracking-tight text-paper-ink sm:text-3xl">登入 FlowNest</h1>
+            <div class="space-y-1 rounded-xl border border-paper-mist-line bg-paper-mist/70 px-3.5 py-2.5 text-xs text-paper-pine sm:px-4 sm:py-3 sm:text-sm">
+              <p class="font-medium">{{ reasonMessage }}</p>
+              <p v-if="hasExplicitRedirect" class="text-xs text-paper-secondary">
+                登入後將回到 <span class="font-mono text-paper-pine">{{ redirectLabel }}</span>
+              </p>
             </div>
+          </header>
 
-            <form class="space-y-4" @submit.prevent="doLogin">
-              <label class="space-y-2 text-sm">
-                <span class="text-xs font-semibold uppercase tracking-[0.2em] text-slate-500">Email</span>
+          <button
+            type="button"
+            class="flex min-h-[46px] w-full items-center justify-center gap-2.5 rounded-full border border-paper-line bg-paper-surface px-4 py-2.5 text-sm font-semibold text-paper-ink transition hover:border-paper-pine/40 hover:bg-paper-soft disabled:opacity-55"
+            :disabled="busy"
+            @click="doGoogle"
+          >
+            <span class="flex h-5 w-5 items-center justify-center rounded-full bg-paper-pine text-[11px] font-bold text-white">
+              G
+            </span>
+            使用 Google 繼續
+          </button>
+
+          <div class="flex items-center gap-3 text-[11px] font-medium uppercase tracking-[0.18em] text-paper-subtle">
+            <span class="h-px flex-1 bg-paper-line" />
+            或使用 Email
+            <span class="h-px flex-1 bg-paper-line" />
+          </div>
+
+          <form class="space-y-3 sm:space-y-4" @submit.prevent="doLogin">
+            <label class="block space-y-1.5 text-sm">
+              <span class="text-[11px] font-semibold uppercase tracking-[0.16em] text-paper-subtle">Email</span>
+              <input
+                v-model="email"
+                type="email"
+                required
+                autocomplete="email"
+                placeholder="your@email.com"
+                class="field min-h-[46px]"
+                :disabled="busy"
+                @focus="handleEmailFocus"
+              />
+            </label>
+
+            <label class="block space-y-1.5 text-sm">
+              <span class="text-[11px] font-semibold uppercase tracking-[0.16em] text-paper-subtle">密碼</span>
+              <div class="relative">
                 <input
-                  v-model="email"
-                  type="email"
+                  ref="passwordField"
+                  v-model="password"
+                  :type="showPassword ? 'text' : 'password'"
                   required
-                  autocomplete="email"
-                  placeholder="your@email.com"
-                  class="w-full rounded-2xl border border-slate-200 px-4 py-3 text-sm text-slate-800 shadow-sm transition focus:border-emerald-400 focus:outline-none focus:ring-2 focus:ring-emerald-200 sm:text-base"
+                  minlength="6"
+                  autocomplete="current-password"
+                  placeholder="至少 6 個字元"
+                  class="field min-h-[46px] pr-12"
                   :disabled="busy"
-                  @focus="handleEmailFocus"
+                  @focus="handlePasswordFocus"
+                  @blur="handlePasswordBlur"
+                  @input="handlePasswordInput"
                 />
-              </label>
+                <button
+                  type="button"
+                  class="absolute inset-y-0 right-2 flex w-10 items-center justify-center rounded-full text-paper-subtle transition hover:text-paper-pine disabled:opacity-50"
+                  :aria-pressed="showPassword"
+                  :aria-label="showPassword ? '隱藏密碼' : '顯示密碼'"
+                  :disabled="busy"
+                  @click="togglePasswordVisibility"
+                >
+                  <svg v-if="showPassword" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" class="h-5 w-5" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M2 2l20 20" />
+                    <path d="M9.5 5c3.2 0 6 1.68 8.05 5-1 1.6-2.1 2.8-3.33 3.65" />
+                    <path d="M6.32 6.32C4.44 7.3 2.88 8.88 1.68 11c2.03 3.32 4.85 5 7.98 5 .74 0 1.46-.1 2.17-.3" />
+                    <path d="M12.2 12.2a3 3 0 0 0 3.9 3.9" />
+                  </svg>
+                  <svg v-else xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" class="h-5 w-5" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M1.66 12c2.05-3.32 4.86-5 8-5s5.95 1.68 8 5c-2.05 3.32-4.86 5-8 5s-5.95-1.68-8-5Z" />
+                    <circle cx="9.66" cy="12" r="2.5" />
+                  </svg>
+                </button>
+              </div>
+            </label>
 
-              <label class="space-y-2 text-sm">
-                <span class="text-xs font-semibold uppercase tracking-[0.2em] text-slate-500">密碼</span>
-                <div class="relative">
-                  <input
-                    ref="passwordField"
-                    v-model="password"
-                    :type="showPassword ? 'text' : 'password'"
-                    required
-                    minlength="6"
-                    autocomplete="current-password"
-                    placeholder="至少 6 個字元"
-                    class="w-full rounded-2xl border border-slate-200 px-4 py-3 pr-12 text-sm text-slate-800 shadow-sm transition focus:border-emerald-400 focus:outline-none focus:ring-2 focus:ring-emerald-200 sm:text-base"
-                    :disabled="busy"
-                    @focus="handlePasswordFocus"
-                    @blur="handlePasswordBlur"
-                    @input="handlePasswordInput"
-                  />
-                  <button
-                    type="button"
-                    class="absolute inset-y-0 right-3 flex items-center rounded-full px-2 text-slate-400 transition hover:text-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-200 disabled:opacity-50"
-                    :aria-pressed="showPassword"
-                    :aria-label="showPassword ? '隱藏密碼' : '顯示密碼'"
-                    :disabled="busy"
-                    @click="togglePasswordVisibility"
-                  >
-                    <svg
-                      v-if="showPassword"
-                      xmlns="http://www.w3.org/2000/svg"
-                      viewBox="0 0 24 24"
-                      class="h-5 w-5"
-                      fill="none"
-                      stroke="currentColor"
-                      stroke-width="1.6"
-                      stroke-linecap="round"
-                      stroke-linejoin="round"
-                    >
-                      <path d="M2 2l20 20" />
-                      <path d="M9.5 5c3.2 0 6 1.68 8.05 5-1 1.6-2.1 2.8-3.33 3.65" />
-                      <path d="M6.32 6.32C4.44 7.3 2.88 8.88 1.68 11c2.03 3.32 4.85 5 7.98 5 .74 0 1.46-.1 2.17-.3" />
-                      <path d="M12.2 12.2a3 3 0 0 0 3.9 3.9" />
-                    </svg>
-                    <svg
-                      v-else
-                      xmlns="http://www.w3.org/2000/svg"
-                      viewBox="0 0 24 24"
-                      class="h-5 w-5"
-                      fill="none"
-                      stroke="currentColor"
-                      stroke-width="1.6"
-                      stroke-linecap="round"
-                      stroke-linejoin="round"
-                    >
-                      <path d="M1.66 12c2.05-3.32 4.86-5 8-5s5.95 1.68 8 5c-2.05 3.32-4.86 5-8 5s-5.95-1.68-8-5Z" />
-                      <circle cx="9.66" cy="12" r="2.5" />
-                    </svg>
-                  </button>
-                </div>
-              </label>
-
-              <div
-                v-if="showRegisterForm"
-                class="space-y-3 rounded-2xl border border-emerald-200 bg-emerald-50/70 p-4 shadow-inner shadow-emerald-100/60"
-              >
-                <div class="grid gap-3">
-                  <label class="space-y-1 text-sm">
-                    <span class="text-xs font-semibold uppercase tracking-[0.2em] text-emerald-600">暱稱</span>
-                    <input
-                      v-model="registerNickname"
-                      type="text"
-                      placeholder="想讓大家怎麼稱呼你？"
-                      class="w-full rounded-2xl border border-emerald-200 bg-white px-4 py-2 text-sm text-slate-800 shadow-sm focus:border-emerald-400 focus:outline-none focus:ring-2 focus:ring-emerald-200 sm:text-base"
-                      :disabled="registerBusy"
-                    />
-                  </label>
-
-                  <label class="space-y-1 text-sm">
-                    <span class="text-xs font-semibold uppercase tracking-[0.2em] text-emerald-600">電子郵件</span>
-                    <input
-                      v-model="registerEmail"
-                      type="email"
-                      placeholder="example@domain.com"
-                      class="w-full rounded-2xl border border-emerald-200 bg-white px-4 py-2 text-sm text-slate-800 shadow-sm focus:border-emerald-400 focus:outline-none focus:ring-2 focus:ring-emerald-200 sm:text-base"
-                      :disabled="registerBusy"
-                    />
-                  </label>
-
-                  <label class="space-y-1 text-sm">
-                    <span class="text-xs font-semibold uppercase tracking-[0.2em] text-emerald-600">密碼</span>
-                    <input
-                      v-model="registerPassword"
-                      type="password"
-                      minlength="6"
-                      placeholder="至少 6 個字元"
-                      class="w-full rounded-2xl border border-emerald-200 bg-white px-4 py-2 text-sm text-slate-800 shadow-sm focus:border-emerald-400 focus:outline-none focus:ring-2 focus:ring-emerald-200 sm:text-base"
-                      :disabled="registerBusy"
-                    />
-                  </label>
-
-                  <label class="space-y-1 text-sm">
-                    <span class="text-xs font-semibold uppercase tracking-[0.2em] text-emerald-600">確認密碼</span>
-                    <input
-                      v-model="registerConfirm"
-                      type="password"
-                      minlength="6"
-                      placeholder="再輸入一次密碼"
-                      class="w-full rounded-2xl border border-emerald-200 bg-white px-4 py-2 text-sm text-slate-800 shadow-sm focus:border-emerald-400 focus:outline-none focus:ring-2 focus:ring-emerald-200 sm:text-base"
-                      :disabled="registerBusy"
-                    />
-                  </label>
-                </div>
-
-                <p v-if="registerPassword && !registerPasswordsMatch" class="text-xs text-rose-600">
-                  兩次輸入的密碼不一致。
-                </p>
-
-                <div class="flex flex-col gap-3 sm:flex-row">
-                  <button
-                    type="button"
-                    class="flex-1 rounded-2xl bg-emerald-500 px-5 py-2.5 text-sm font-semibold text-white shadow-lg shadow-emerald-300/50 transition hover:bg-emerald-400 disabled:opacity-60 sm:text-base"
-                    :disabled="!registerFormReady || registerBusy"
-                    @click="submitRegister"
-                  >
-                    確認
-                  </button>
-                  <button
-                    type="button"
-                    class="flex-1 rounded-2xl border border-emerald-200 bg-white px-5 py-2.5 text-sm font-semibold text-emerald-600 transition hover:border-emerald-300 hover:text-emerald-500 disabled:opacity-60 sm:text-base"
-                    :disabled="registerBusy"
-                    @click="cancelRegisterForm"
-                  >
-                    取消
-                  </button>
-                </div>
-
-                <p v-if="registerError" class="text-xs text-rose-600">
-                  {{ registerError }}
-                </p>
+            <div
+              v-if="showRegisterForm"
+              class="space-y-3 rounded-xl border border-paper-mist-line bg-paper-mist/55 p-3.5 sm:p-4"
+            >
+              <div class="grid gap-3 sm:grid-cols-2">
+                <label class="block space-y-1 text-xs font-semibold text-paper-pine">
+                  暱稱
+                  <input v-model="registerNickname" type="text" placeholder="想讓大家怎麼稱呼你？" class="field min-h-[42px]" :disabled="registerBusy" />
+                </label>
+                <label class="block space-y-1 text-xs font-semibold text-paper-pine">
+                  電子郵件
+                  <input v-model="registerEmail" type="email" placeholder="example@domain.com" class="field min-h-[42px]" :disabled="registerBusy" />
+                </label>
+                <label class="block space-y-1 text-xs font-semibold text-paper-pine">
+                  密碼
+                  <input v-model="registerPassword" type="password" minlength="6" placeholder="至少 6 個字元" class="field min-h-[42px]" :disabled="registerBusy" />
+                </label>
+                <label class="block space-y-1 text-xs font-semibold text-paper-pine">
+                  確認密碼
+                  <input v-model="registerConfirm" type="password" minlength="6" placeholder="再輸入一次密碼" class="field min-h-[42px]" :disabled="registerBusy" />
+                </label>
               </div>
 
-              <div class="flex flex-col gap-3 sm:flex-row">
+              <p v-if="registerPassword && !registerPasswordsMatch" class="text-xs text-rose-700">
+                兩次輸入的密碼不一致。
+              </p>
+
+              <div class="flex flex-col gap-2.5 sm:flex-row">
                 <button
-                  type="submit"
-                  class="flex-1 rounded-2xl border border-slate-200 bg-white px-5 py-3 text-sm font-semibold text-slate-700 transition hover:border-emerald-200 hover:text-emerald-600 disabled:opacity-60 sm:text-base"
-                  :disabled="busy"
+                  type="button"
+                  class="min-h-[42px] flex-1 rounded-full border border-transparent bg-paper-pine px-5 py-2 text-sm font-semibold text-white transition hover:bg-paper-pine-hover disabled:cursor-not-allowed disabled:border-paper-line disabled:bg-paper-muted disabled:text-paper-subtle"
+                  :disabled="!registerFormReady || registerBusy"
+                  @click="submitRegister"
                 >
-                  登入
+                  確認註冊
                 </button>
                 <button
                   type="button"
-                  class="flex-1 rounded-2xl border border-slate-200 bg-white px-5 py-3 text-sm font-semibold text-slate-700 transition hover:border-emerald-200 hover:text-emerald-600 disabled:opacity-60 sm:text-base"
-                  :disabled="busy"
-                  @click="showRegisterForm ? cancelRegisterForm() : openRegisterForm()"
+                  class="min-h-[42px] flex-1 rounded-full border border-paper-line bg-paper-surface px-5 py-2 text-sm font-medium text-paper-secondary transition hover:text-paper-ink disabled:cursor-not-allowed disabled:opacity-60"
+                  :disabled="registerBusy"
+                  @click="cancelRegisterForm"
                 >
-                  {{ showRegisterForm ? '返回登入' : '建立新帳號' }}
+                  取消
                 </button>
               </div>
-            </form>
 
-            <div class="space-y-2 text-sm">
-              <p
-                v-if="registrationSuccess"
-                class="rounded-xl border border-emerald-300 bg-emerald-50/90 p-3 text-sm font-medium text-emerald-700"
-              >
-                帳戶註冊成功，請使用 Email、密碼登入。
-              </p>
-              <p
-                v-if="registerError && !showRegisterForm"
-                class="rounded-xl border border-rose-200 bg-rose-50/80 p-3 text-sm text-rose-600"
-              >
-                {{ registerError }}
-              </p>
-              <p v-if="auth.error" class="rounded-xl border border-rose-200 bg-rose-50/80 p-3 text-sm text-rose-600">
-                {{ auth.error }}
-              </p>
-              <p v-if="authed" class="rounded-xl border border-emerald-200 bg-emerald-50/80 p-3 text-sm text-emerald-700">
-                已登入：{{ auth.user?.email }}
-              </p>
+              <p v-if="registerError" class="text-xs text-rose-700">{{ registerError }}</p>
             </div>
+
+            <div class="flex flex-col gap-2.5 sm:flex-row">
+              <button
+                type="submit"
+                class="min-h-[46px] flex-1 rounded-full border border-transparent bg-paper-pine px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-paper-pine-hover disabled:cursor-not-allowed disabled:border-paper-line disabled:bg-paper-muted disabled:text-paper-subtle"
+                :disabled="busy"
+              >
+                登入
+              </button>
+              <button
+                type="button"
+                class="min-h-[46px] flex-1 rounded-full border border-paper-line bg-paper-surface px-5 py-2.5 text-sm font-semibold text-paper-ink transition hover:border-paper-pine/40 hover:bg-paper-soft disabled:opacity-55"
+                :disabled="busy"
+                @click="showRegisterForm ? cancelRegisterForm() : openRegisterForm()"
+              >
+                {{ showRegisterForm ? '返回登入' : '建立新帳號' }}
+              </button>
+            </div>
+          </form>
+
+          <div class="space-y-2 text-sm">
+            <p v-if="registrationSuccess" class="rounded-xl border border-paper-mist-line bg-paper-mist px-3.5 py-2.5 text-xs font-medium text-paper-pine">
+              帳戶註冊成功，請使用 Email 與密碼登入。
+            </p>
+            <p v-if="registerError && !showRegisterForm" class="rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs text-rose-700">
+              {{ registerError }}
+            </p>
+            <p v-if="auth.error" class="rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs text-rose-700">
+              {{ auth.error }}
+            </p>
+            <p v-if="authed" class="rounded-xl border border-paper-mist-line bg-paper-mist px-3.5 py-2.5 text-xs font-medium text-paper-pine">
+              已登入：{{ auth.user?.email }}
+            </p>
           </div>
-        </section>
-      </div>
-    </main>
+        </div>
+      </section>
+    </div>
 
     <AvatarCreator :open="showAvatarCreator" @saved="handleAvatarSaved" @skip="handleAvatarSkip" />
-  </div>
+  </section>
 </template>
-
-
-
-
