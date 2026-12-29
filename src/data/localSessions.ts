@@ -36,12 +36,12 @@ function readRaw(): LocalSession[] {
   }
 }
 
-function persist(items: LocalSession[]) {
-  if (!hasStorage()) return
+function persist(items: LocalSession[], required = false) {
   try {
+    if (!hasStorage()) throw new Error('此瀏覽器目前無法儲存專注紀錄。')
     window.localStorage.setItem(STORAGE_KEY, JSON.stringify(items))
-  } catch {
-    /* ignore storage errors */
+  } catch (error) {
+    if (required) throw error
   }
 }
 
@@ -60,10 +60,12 @@ export function listLocalSessions(): LocalSession[] {
   return sortByFinishedAt(readRaw())
 }
 
-export function addLocalSession(payload: LocalSessionInput): LocalSession[] {
+export function addLocalSession(payload: LocalSessionInput, id?: string): LocalSession[] {
+  const existing = readRaw()
+  if (id && existing.some((session) => session.id === id)) return sortByFinishedAt(existing)
   const finishedAt = payload.finishedAt
   const session: LocalSession = {
-    id: `sess_${finishedAt}_${Math.random().toString(36).slice(2, 8)}`,
+    id: id ?? `sess_${finishedAt}_${Math.random().toString(36).slice(2, 8)}`,
     title: payload.title,
     minutesPlanned: payload.minutesPlanned,
     minutesActual: payload.minutesActual,
@@ -72,8 +74,8 @@ export function addLocalSession(payload: LocalSessionInput): LocalSession[] {
     source: 'guest',
     createdAt: finishedAt,
   }
-  const next = [session, ...readRaw()]
-  persist(next)
+  const next = [session, ...existing]
+  persist(next, Boolean(id))
   return sortByFinishedAt(next)
 }
 

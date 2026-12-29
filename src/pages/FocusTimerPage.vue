@@ -1,5 +1,5 @@
 ﻿<script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { UiButton, UiCard, UiSpinner } from '@/components/ui'
 import ThreeBreathingSphere, { type BreathPhase } from '@/components/ThreeBreathingSphere.vue'
@@ -15,6 +15,15 @@ import { useLoginRedirect } from '@/composables/useLoginRedirect'
 import EncouragementGenerator from '@/components/ai/EncouragementGenerator.vue'
 import SupportImageGenerator from '@/components/ai/SupportImageGenerator.vue'
 import { useToast } from '@/composables/useToast'
+import {
+  finishFocusTimer,
+  focusTimeRemaining,
+  focusTimerKey,
+  readFocusTimer,
+  toggleFocusPause,
+  writeFocusTimer,
+  type FocusTimer,
+} from '@/data/focusTimer'
 
 const router = useRouter()
 const route = useRoute()
@@ -27,23 +36,19 @@ const { toast } = useToast()
 const aiCoach = useAiCoach()
 aiCoach.init()
 
-const state = ref<'running' | 'finished'>('running')
-const isPaused = ref(false)
-const activeTitle = ref('專注任務')
-const minutesPlanned = ref(25)
+const active = ref<FocusTimer | null>(null)
+const isRunning = computed(() => active.value?.phase.kind === 'running' || active.value?.phase.kind === 'paused')
+const isPaused = computed(() => active.value?.phase.kind === 'paused')
+const activeTitle = computed(() => active.value?.title ?? '專注任務')
+const minutesPlanned = computed(() => active.value?.minutesPlanned ?? 25)
 const remainingSeconds = ref(0)
-const startedAtMs = ref<number | null>(null)
-const deadlineMs = ref<number | null>(null)
-const pausedRemainingMs = ref(0)
-
-const lastSession = ref<{
-  title: string
-  minutesPlanned: number
-  minutesActual: number
-  startedAt: number
-  finishedAt: number
-} | null>(null)
-const logging = ref(false)
+const lastSession = computed(() => {
+  const timer = active.value
+  if (!timer || timer.phase.kind !== 'saved') return null
+  return { title: timer.title, minutesActual: timer.phase.minutesActual, finishedAt: timer.phase.finishedAt }
+})
+const saving = reactive(new Set<string>())
+const logging = computed(() => active.value !== null && saving.has(active.value.id))
 const errorMessage = ref('')
 const shareMessage = ref('')
 const shareError = ref('')
@@ -56,13 +61,9 @@ const breathPhase = ref<BreathPhase>('inhale')
 const prefersReducedMotion = ref(false)
 
 const activePalette = computed(() => getSpherePalette(spherePaletteIndex.value))
-const selectedIntent = computed(() => findIntentById(route.query.intent as string | null))
-const selectedAmbient = computed(() => findAmbientById(route.query.ambient as string | null))
-const breakMinutes = computed(() => {
-  const raw = Number(route.query.break)
-  if (Number.isFinite(raw) && raw > 0) return Math.round(raw)
-  return selectedIntent.value?.suggestedBreak ?? 5
-})
+const selectedIntent = computed(() => findIntentById(active.value?.intentId ?? null))
+const selectedAmbient = computed(() => findAmbientById(active.value?.ambientId ?? null))
+const breakMinutes = computed(() => active.value?.breakMinutes ?? selectedIntent.value.suggestedBreak)
 
 const breathCueLabel = computed(() => {
   if (isPaused.value) return '已暫停・深呼吸一下'
@@ -82,7 +83,7 @@ const formattedCountdown = computed(() => {
 })
 
 const progressPercent = computed(() => {
-  if (state.value !== 'running') return 100
+  if (!isRunning.value) return 100
   const total = minutesPlanned.value * 60
   if (!total) return 0
   const elapsed = total - remainingSeconds.value
@@ -97,42 +98,31 @@ function clearTimer() {
 }
 
 function updateRemaining() {
-  if (isPaused.value || deadlineMs.value == null) return
-  const diff = deadlineMs.value - Date.now()
-  remainingSeconds.value = Math.max(0, Math.ceil(diff / 1000))
-  if (diff <= 0) {
-    completeSession()
-  }
+  const timer = active.value
+  if (!timer) return
+  const now = Date.now()
+  remainingSeconds.value = Math.ceil(focusTimeRemaining(timer, now) / 1000)
+  if (timer.phase.kind === 'running' && timer.phase.deadline <= now) completeSession()
 }
 
 function armTimer() {
-  if (isPaused.value || timerHandle !== null || deadlineMs.value == null) return
   updateRemaining()
-  timerHandle = window.setInterval(updateRemaining, 500)
+  if (active.value?.phase.kind === 'running' && timerHandle === null && !document.hidden) {
+    timerHandle = window.setInterval(updateRemaining, 500)
+  }
 }
 
 function togglePause() {
-  if (state.value !== 'running') return
-  if (!isPaused.value) {
-    pausedRemainingMs.value = deadlineMs.value ? Math.max(0, deadlineMs.value - Date.now()) : remainingSeconds.value * 1000
-    isPaused.value = true
-    clearTimer()
-  } else {
-    deadlineMs.value = Date.now() + pausedRemainingMs.value
-    isPaused.value = false
-    armTimer()
-  }
+  const timer = currentFocusTimer()
+  if (!timer) return
+  const next = toggleFocusPause(timer, Date.now())
+  if (next !== timer) writeFocusTimer(next.ownerId, next)
+  restoreTimer()
 }
 
 function handleVisibilityChange() {
-  if (document.visibilityState === 'visible') {
-    if (!isPaused.value) {
-      updateRemaining()
-      armTimer()
-    }
-  } else {
-    clearTimer()
-  }
+  if (document.visibilityState === 'visible') restoreTimer()
+  else clearTimer()
 }
 
 function handleKeydown(event: KeyboardEvent) {
@@ -141,27 +131,29 @@ function handleKeydown(event: KeyboardEvent) {
   }
 }
 
-function startCountdownFromRoute() {
+function currentFocusTimer() {
+  if (!auth.ready || route.name !== 'timer') return null
+  const timer = readFocusTimer(auth.uid)
+  return timer?.id === route.query.session ? timer : null
+}
+
+function restoreTimer() {
+  if (!auth.ready || route.name !== 'timer') return
   clearTimer()
-  isPaused.value = false
-  const minutesParam = Number(route.query.m)
-  if (!Number.isFinite(minutesParam) || minutesParam <= 0) {
-    uiStage.reset()
+  const timer = currentFocusTimer()
+  if (timer?.id !== active.value?.id) errorMessage.value = ''
+  active.value = timer
+  if (!timer) {
     router.replace({ name: 'setup' }).catch(() => {})
-    return false
+    return
   }
-  minutesPlanned.value = Math.min(600, Math.max(1, Math.round(minutesParam)))
-  const titleParam = (route.query.title as string | undefined)?.trim()
-  activeTitle.value = titleParam && titleParam.length ? titleParam : (selectedIntent.value?.name ?? '專注任務')
-  startedAtMs.value = Date.now()
-  deadlineMs.value = startedAtMs.value + minutesPlanned.value * 60_000
-  remainingSeconds.value = minutesPlanned.value * 60
-  lastSession.value = null
-  errorMessage.value = ''
-  state.value = 'running'
-  uiStage.setTimerRunning(true)
   armTimer()
-  return true
+  if (timer.phase.kind === 'pending') void saveCompletion()
+  if (timer.phase.kind === 'saved') errorMessage.value = ''
+}
+
+function handleStorageChange(event: StorageEvent) {
+  if (event.key === null || event.key === focusTimerKey(auth.uid)) restoreTimer()
 }
 
 function selectSpherePalette(index: number) {
@@ -169,7 +161,7 @@ function selectSpherePalette(index: number) {
 }
 
 function cycleSpherePalette() {
-  if (state.value !== 'running') return
+  if (!isRunning.value) return
   spherePaletteIndex.value = (spherePaletteIndex.value + 1) % SPHERE_PALETTES.length
 }
 
@@ -183,17 +175,18 @@ onMounted(() => {
   handleMotionPreference()
   mediaQuery.addEventListener('change', handleMotionPreference)
 
-  sessions.listenMine().catch(() => {})
-  const ready = startCountdownFromRoute()
-  if (ready) {
-    document.addEventListener('visibilitychange', handleVisibilityChange)
-    window.addEventListener('keydown', handleKeydown)
-  }
+  restoreTimer()
+  document.addEventListener('visibilitychange', handleVisibilityChange)
+  window.addEventListener('pageshow', restoreTimer)
+  window.addEventListener('storage', handleStorageChange)
+  window.addEventListener('keydown', handleKeydown)
 })
 
 onBeforeUnmount(() => {
   clearTimer()
   document.removeEventListener('visibilitychange', handleVisibilityChange)
+  window.removeEventListener('pageshow', restoreTimer)
+  window.removeEventListener('storage', handleStorageChange)
   window.removeEventListener('keydown', handleKeydown)
   if (mediaQuery) {
     mediaQuery.removeEventListener('change', handleMotionPreference)
@@ -202,26 +195,26 @@ onBeforeUnmount(() => {
   uiStage.reset()
 })
 
-watch(state, (val) => {
-  uiStage.setTimerRunning(val === 'running')
-})
+watch([() => auth.ready, () => auth.uid, () => route.query.session], restoreTimer)
+watch(isRunning, uiStage.setTimerRunning)
 
-async function completeSession(options: { finishedEarly?: boolean } = {}) {
-  if (state.value !== 'running' || !startedAtMs.value) return
-  clearTimer()
-  isPaused.value = false
-  remainingSeconds.value = 0
-  const finishedAt = Date.now()
-  deadlineMs.value = finishedAt
-  state.value = 'finished'
-  uiStage.setTimerRunning(false)
+function completeSession(early = false) {
+  const timer = currentFocusTimer()
+  if (!timer) return
+  const pending = finishFocusTimer(timer, Date.now(), early)
+  if (pending !== timer) writeFocusTimer(pending.ownerId, pending)
+  // Another tab may have paused, finished, or cancelled while this tab was idle.
+  restoreTimer()
+}
 
-  const minutesActual = Math.max(1, Math.round((finishedAt - startedAtMs.value) / 60_000))
-  const finishedEarly = Boolean(options.finishedEarly)
+async function saveCompletion() {
+  const timer = currentFocusTimer()
+  if (!timer || timer.phase.kind !== 'pending' || saving.has(timer.id)) return
+  const { finishedAt, minutesActual, finishedEarly } = timer.phase
   const payload = {
-    title: activeTitle.value,
-    minutesPlanned: minutesPlanned.value,
-    startedAt: startedAtMs.value,
+    title: timer.title,
+    minutesPlanned: timer.minutesPlanned,
+    startedAt: timer.startedAt,
     finishedAt,
   }
 
@@ -251,38 +244,39 @@ async function completeSession(options: { finishedEarly?: boolean } = {}) {
     }
   }
 
-  logging.value = true
+  saving.add(timer.id)
   errorMessage.value = ''
   try {
-    await sessions.logCompletion(payload)
-    lastSession.value = {
-      title: payload.title,
-      minutesPlanned: payload.minutesPlanned,
-      minutesActual,
-      startedAt: payload.startedAt,
-      finishedAt,
+    await sessions.logCompletion(payload, { id: timer.id, ownerId: timer.ownerId, minutesActual })
+    const latest = readFocusTimer(timer.ownerId)
+    const newlySaved = latest?.id === timer.id && latest.phase.kind === 'pending'
+    if (newlySaved) {
+      writeFocusTimer(timer.ownerId, { ...latest, phase: { ...timer.phase, kind: 'saved' } })
     }
-    shareMessage.value = `完成了一段專注：${payload.title}`
-    shareStatus.value = 'idle'
-    shareError.value = ''
-    aiCoach.generateForSession(sessionContext, { locale: 'zh' }).catch(() => {})
+    if (auth.uid === timer.ownerId && route.name === 'timer' && route.query.session === timer.id) {
+      restoreTimer()
+      if (newlySaved) aiCoach.generateForSession(sessionContext, { locale: 'zh' }).catch(() => {})
+    }
   } catch (err: any) {
-    const message = err?.message ?? String(err)
-    errorMessage.value = message
-    toast.error('無法儲存本次專注', { description: message })
+    if (currentFocusTimer()?.id === timer.id) {
+      const message = err?.message ?? String(err)
+      errorMessage.value = message
+      toast.error('無法儲存本次專注', { description: message })
+    }
   } finally {
-    logging.value = false
+    saving.delete(timer.id)
   }
 }
 
 function finishNow() {
-  completeSession({ finishedEarly: true })
+  completeSession(true)
 }
 
 function cancelSession() {
-  clearTimer()
-  uiStage.reset()
-  router.push({ name: 'setup' }).catch(() => {})
+  const timer = currentFocusTimer()
+  if (!timer || (timer.phase.kind !== 'running' && timer.phase.kind !== 'paused')) return
+  writeFocusTimer(timer.ownerId, null)
+  restoreTimer()
 }
 
 function startAnother() {
@@ -337,7 +331,7 @@ watch(shareMessage, () => {
 <template>
   <!-- Running: Full-bleed Dark Sanctuary Stage -->
   <section
-    v-if="state === 'running'"
+    v-if="isRunning"
     class="relative flex w-full flex-col items-center justify-center px-4 sm:px-8"
     :class="uiStage.zenMode
       ? 'min-h-dvh py-6'
@@ -506,14 +500,14 @@ watch(shareMessage, () => {
   </section>
 
   <!-- Finished: Calm Warm Paper Review -->
-  <section v-else class="mx-auto w-full max-w-4xl space-y-6 px-4 py-8 pb-24 sm:px-6 sm:py-10 sm:pb-24 animate-fade-up">
+  <section v-else-if="active" class="mx-auto w-full max-w-4xl space-y-6 px-4 py-8 pb-24 sm:px-6 sm:py-10 sm:pb-24 animate-fade-up">
     <header class="space-y-2 text-center">
       <span class="badge">專注完成</span>
       <h1 class="text-3xl font-semibold tracking-tight text-paper-ink sm:text-4xl">
         辛苦了，好好喘口氣。
       </h1>
       <p class="text-sm text-paper-secondary">
-        這段專注已經記錄下來，也可以留一句話給自己或分享至動態牆。
+        {{ lastSession ? '這段專注已經記錄下來，也可以留一句話給自己或分享至動態牆。' : '本輪專注已結束，紀錄尚待儲存。' }}
       </p>
     </header>
 
@@ -552,7 +546,10 @@ watch(shareMessage, () => {
           正在儲存紀錄…
         </div>
 
-        <p v-if="errorMessage" class="text-xs text-rose-700">{{ errorMessage }}</p>
+        <div v-if="errorMessage" class="flex flex-wrap items-center gap-3">
+          <p class="text-xs text-rose-700" role="alert">{{ errorMessage }}</p>
+          <UiButton variant="ghost" @click="saveCompletion()">重試儲存</UiButton>
+        </div>
       </div>
     </UiCard>
 
@@ -572,7 +569,7 @@ watch(shareMessage, () => {
           <UiButton
             variant="primary"
             :loading="sharing"
-            :disabled="!shareMessage.trim()"
+            :disabled="!lastSession || !shareMessage.trim()"
             @click="shareToWall"
           >
             {{ shareStatus === 'success' ? '已分享' : '發佈分享' }}
@@ -589,7 +586,7 @@ watch(shareMessage, () => {
     </div>
 
     <div class="flex flex-wrap items-center justify-center gap-3 pt-2">
-      <UiButton variant="primary" class="min-w-[9rem]" :disabled="logging" @click="startAnother">
+      <UiButton variant="primary" class="min-w-[9rem]" :disabled="!lastSession" @click="startAnother">
         再開始一輪
       </UiButton>
       <UiButton variant="ghost" class="min-w-[9rem]" @click="goToDone">

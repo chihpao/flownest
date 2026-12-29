@@ -8,6 +8,7 @@ import {
   onSnapshot,
   orderBy,
   query,
+  setDoc,
   serverTimestamp,
   Timestamp,
   where,
@@ -157,8 +158,11 @@ export const useSessions = defineStore('sessions', {
       )
     },
 
-    async logCompletion(payload: SessionLogPayload) {
-      const minutesActual = Math.max(1, Math.round((payload.finishedAt - payload.startedAt) / 60_000))
+    async logCompletion(payload: SessionLogPayload, timer?: { id: string; ownerId: string | null; minutesActual: number }) {
+      const uid = auth.currentUser?.uid ?? null
+      if (timer && timer.ownerId !== uid) throw new Error('請切回開始這段專注時使用的帳號。')
+
+      const minutesActual = timer?.minutesActual ?? Math.max(1, Math.round((payload.finishedAt - payload.startedAt) / 60_000))
       const data: LocalSessionInput = {
         title: payload.title,
         minutesPlanned: payload.minutesPlanned,
@@ -166,26 +170,26 @@ export const useSessions = defineStore('sessions', {
         startedAt: payload.startedAt,
         finishedAt: payload.finishedAt,
       }
-      const uid = auth.currentUser?.uid
-
       if (!uid) {
         this.mode = 'guest'
-        this.items = addLocalSession(data).map(mapLocalSession)
+        this.items = addLocalSession(data, timer?.id).map(mapLocalSession)
         return
       }
 
       this.mode = 'cloud'
       try {
-        await addDoc(collection(db, 'sessions'), {
+        const fields = {
           ownerId: uid,
           title: data.title,
           minutesPlanned: data.minutesPlanned,
           minutesActual: data.minutesActual,
           startedAt: Timestamp.fromMillis(data.startedAt),
           finishedAt: Timestamp.fromMillis(data.finishedAt),
-          createdAt: serverTimestamp(),
+          createdAt: timer ? Timestamp.fromMillis(data.finishedAt) : serverTimestamp(),
           source: 'cloud',
-        })
+        }
+        if (timer) await setDoc(doc(db, 'sessions', `timer_${uid}_${timer.id}`), fields)
+        else await addDoc(collection(db, 'sessions'), fields)
       } catch (err: any) {
         this.setError(err?.message ?? String(err))
         throw err
