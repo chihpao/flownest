@@ -8,6 +8,12 @@ import { fetchFollowingIds } from '@/api/posts'
 import { fetchUsersByIds, type UserProfile } from '@/api/users'
 import ChatSharePreview from '@/components/chat/ChatSharePreview.vue'
 import { extractFirstUrl, fetchLinkPreview } from '@/utils/linkPreview'
+import { createChatDrafts } from '@/utils/chatDrafts'
+import { quoteInDraft } from '@/utils/chatQuote'
+import { chatDayLabels, chatAvailableDays, matchesChatDay } from '@/utils/chatDayGroups'
+import { shouldSendComposerKey } from '@/utils/composerKeys'
+import { countIncomingAfterTail } from '@/utils/chatIncoming'
+import { matchesConversationSearch, matchesHistorySender, type SenderScope } from '@/utils/conversationSearch'
 import {
   buildChatId,
   listenToMessages,
@@ -46,16 +52,86 @@ const contactMap = ref<Record<string, ChatPartner>>({})
 const threadMap = ref<Record<string, ChatThreadData>>({})
 const activeChatId = ref<string | null>(null)
 const messages = ref<ChatMessage[]>([])
-const messageDraft = ref('')
+const drafts = createChatDrafts()
+const draftVersion = ref(0)
+const messageDraft = computed({
+  get: () => { void draftVersion.value; return drafts.get(activeChatId.value) },
+  set: (value: string) => { drafts.set(activeChatId.value, value); draftVersion.value++ }
+})
+// Draft metadata only: never expose the text in the contact list.
+function hasDraft(chatId: string) {
+  void draftVersion.value
+  return drafts.get(chatId).trim().length > 0
+}
 const loadingContacts = ref(false)
 const loadingMessages = ref(false)
 const sending = ref(false)
 const chatLoginLink = computed(() => loginLocation('chat'))
 const error = ref('')
+const longComposer = ref(false)
+const composerRef = ref<HTMLTextAreaElement | null>(null)
+function toggleComposerMode() {
+  longComposer.value = !longComposer.value
+  void nextTick(() => composerRef.value?.focus({ preventScroll: true }))
+}
+function handleComposerEnter(event: KeyboardEvent) {
+  if (!shouldSendComposerKey(event, longComposer.value)) return
+  event.preventDefault()
+  void handleSend()
+}
 const followingsLoaded = ref(false)
 
 const messagesUnsub = ref<Unsubscribe | null>(null)
 const messageListRef = ref<HTMLDivElement | null>(null)
+const readingHistory = ref(false)
+const newWhileReading = ref(0)
+const historyQuery = ref('')
+const historyIndex = ref(0)
+const historySender = ref<SenderScope>('all')
+const historyDay = ref('')
+const historyDays = computed(() => chatAvailableDays(messages.value.map(m => toMillis(m.timestamp))))
+const historyMatches = computed(() => historyQuery.value.trim()
+  ? messages.value.map((m, i) => matchesHistorySender(historySender.value, m.senderId, auth.user?.uid ?? null) && matchesChatDay(historyDay.value, toMillis(m.timestamp)) && matchesConversationSearch(historyQuery.value, m.text ?? '', m.share?.title ?? '') ? i : -1).filter(i => i >= 0)
+  : [])
+const selectedHistoryMessage = computed(() => messages.value[historyMatches.value[historyIndex.value]] ?? null)
+function quoteHistoryMessage() {
+  const message = selectedHistoryMessage.value
+  if (message) quoteMessage(message)
+}
+function quoteMessage(message: ChatMessage) {
+  if (!message?.text?.trim() || !activeChatId.value || sending.value) return
+  const sender = message.senderId === myUid.value ? '我' : activePartner.value?.displayName ?? '夥伴'
+  messageDraft.value = quoteInDraft(messageDraft.value, message.text, sender)
+  longComposer.value = true
+  void nextTick(() => {
+    composerRef.value?.focus()
+    composerRef.value?.setSelectionRange(messageDraft.value.length, messageDraft.value.length)
+  })
+}
+function jumpHistory(offset: number = 0) {
+  const count = historyMatches.value.length
+  if (!count) return
+  historyIndex.value = (historyIndex.value + offset + count) % count
+  const index = historyMatches.value[historyIndex.value]
+  void nextTick(() => {
+    const el = messageListRef.value
+    const row = el?.querySelector<HTMLElement>('[data-message-index="' + index + '"]')
+    if (!el || !row) return
+    el.scrollTop += row.getBoundingClientRect().top - el.getBoundingClientRect().top - 12
+    syncMessageScroll()
+  })
+}
+watch([historyQuery, historySender, historyDay], () => {historyIndex.value=0; if(historyQuery.value.trim()) jumpHistory(); else {historyDay.value=''; historySender.value='all'}})
+watch(historyDays, days => { if (historyDay.value && !days.includes(historyDay.value)) historyDay.value = '' })
+watch(historyMatches, matches => { if(historyIndex.value >= matches.length) historyIndex.value = Math.max(0, matches.length - 1) })
+watch(activeChatId, () => {historyQuery.value=''; historyIndex.value=0; historySender.value='all'; historyDay.value=''})
+
+function syncMessageScroll() {
+  const el = messageListRef.value
+  readingHistory.value = !!el && el.scrollHeight - el.clientHeight - el.scrollTop > 48
+  if (!readingHistory.value && !historyQuery.value.trim()) newWhileReading.value = 0
+}
+
 const contactFetchPending = new Set<string>()
 
 const myUid = computed(() => auth.user?.uid ?? null)
@@ -86,6 +162,22 @@ const conversations = computed<ConversationItem[]>(() => {
   return items
 })
 
+const contactFilter = ref<'all' | 'draft' | 'unread'>('all')
+const contactQuery = ref('')
+const mobileContactsOpen = ref(true)
+const chatHeadingRef = ref<HTMLElement | null>(null)
+function closeMobileContacts() {
+  mobileContactsOpen.value = false
+  if (typeof window !== 'undefined' && window.matchMedia('(max-width: 1023px)').matches) {
+    void nextTick(() => chatHeadingRef.value?.focus({ preventScroll: true }))
+  }
+}
+const filteredConversations = computed(() => conversations.value.filter(item =>
+  (contactFilter.value === 'all' || (contactFilter.value === 'draft' ? hasDraft(item.chatId) : item.unreadCount > 0)) &&
+  matchesConversationSearch(contactQuery.value, item.partner.displayName, messagePreview(item))
+))
+const draftCount = computed(() => conversations.value.filter(item => hasDraft(item.chatId)).length)
+const unreadConversationCount = computed(() => conversations.value.filter(item => item.unreadCount > 0).length)
 const activeConversation = computed(() => conversations.value.find((c) => c.chatId === activeChatId.value) ?? null)
 const activePartner = computed(() => activeConversation.value?.partner ?? null)
 
@@ -95,10 +187,16 @@ function toMillis(value: any): number | null {
   if (value instanceof Date) return value.getTime()
   if (value instanceof Timestamp) return value.toMillis()
   if (typeof value.toMillis === 'function') {
-    try { return value.toMillis() } catch { return null }
+    try {
+      return value.toMillis()
+    } catch {
+      return null
+    }
   }
   return null
 }
+
+const messageDayLabels = computed(() => chatDayLabels(messages.value.map(message => toMillis(message.timestamp))))
 
 function formatTimeLabel(millis: number | null) {
   if (!millis) return ''
@@ -113,19 +211,22 @@ function formatTimeLabel(millis: number | null) {
 function formatMessageTime(timestamp?: Timestamp) {
   const millis = toMillis(timestamp)
   if (!millis) return ''
-  return new Date(millis).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+  const date = new Date(millis)
+  return date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
 }
 
 function messagePreview(item: ConversationItem) {
   const isMine = item.lastSenderId === myUid.value
-  const prefix = isMine ? '我：' : ''
+  const prefix = isMine ? '我: ' : ''
   if (item.lastMessageType === 'share') {
     const base = (item.lastShare?.title ?? item.lastShare?.url ?? item.lastMessage ?? '').trim()
     if (!base) return prefix + '分享了一則內容'
     return prefix + (base.length > 42 ? `${base.slice(0, 42)}…` : base)
   }
   const message = (item.lastMessage ?? '').replace(/\s+/g, ' ').trim()
-  if (!message) return prefix + '發送了一則訊息'
+  if (!message) {
+    return prefix + '發送了一則訊息'
+  }
   return prefix + (message.length > 42 ? `${message.slice(0, 42)}…` : message)
 }
 
@@ -139,7 +240,7 @@ function formatMessageBody(text?: string) {
     (match) =>
       '<a href="' +
       match +
-      '" target="_blank" rel="noopener noreferrer" class="underline decoration-current/60 hover:decoration-current">' +
+      '" target="_blank" rel="noopener noreferrer" class="underline decoration-emerald-300 hover:decoration-emerald-500">' +
       match +
       '</a>'
   )
@@ -217,8 +318,11 @@ function applyThreads(list: ChatThreadData[]) {
     }
   }
   threadMap.value = map
-  if (others.size) void ensureContacts(Array.from(others))
+  if (others.size) {
+    void ensureContacts(Array.from(others))
+  }
 }
+
 
 function stopMessages() {
   if (messagesUnsub.value) {
@@ -228,11 +332,17 @@ function stopMessages() {
 }
 
 function resetState() {
+  mobileContactsOpen.value = true
+  contactFilter.value = 'all'
   stopMessages()
   contactMap.value = {}
   threadMap.value = {}
   messages.value = []
+  readingHistory.value = false
+  newWhileReading.value = 0
   activeChatId.value = null
+  drafts.reset()
+  draftVersion.value++
   followingsLoaded.value = false
 }
 
@@ -241,6 +351,7 @@ function scrollMessagesToBottom(behavior: ScrollBehavior = 'auto') {
     const el = messageListRef.value
     if (!el) return
     el.scrollTo({ top: el.scrollHeight, behavior })
+    syncMessageScroll()
   })
 }
 
@@ -252,9 +363,11 @@ function selectConversation(partnerId: string) {
   const uid = myUid.value
   if (!uid) return
   const chatId = buildChatId(uid, partnerId)
-  if (activeChatId.value === chatId) return
-  chatThreads.clearThreadUnread(chatId, uid)
-  activeChatId.value = chatId
+  if (activeChatId.value !== chatId) {
+    chatThreads.clearThreadUnread(chatId, uid)
+    activeChatId.value = chatId
+  }
+  closeMobileContacts()
 }
 
 async function handleSend() {
@@ -263,8 +376,11 @@ async function handleSend() {
     return
   }
   const partner = activePartner.value
-  if (!partner) return
-  const text = messageDraft.value.trim()
+  const chatId = activeChatId.value
+  const sender = myUid.value
+  if (!partner || !chatId || !sender) return
+  const rawText = messageDraft.value
+  const text = rawText.trim()
   if (!text || sending.value) return
   sending.value = true
   error.value = ''
@@ -273,11 +389,16 @@ async function handleSend() {
     const url = extractFirstUrl(text)
     if (url) {
       const preview = await fetchLinkPreview(url)
-      if (preview) payload = { text, type: 'share', share: preview }
+      if (preview) {
+        payload = { text, type: 'share', share: preview }
+      }
     }
+    if (myUid.value !== sender) return
     await sendMessage(partner.uid, payload)
-    messageDraft.value = ''
-    scrollMessagesToBottom('smooth')
+    if (myUid.value !== sender) return
+    drafts.clearIfUnchanged(chatId, rawText)
+    draftVersion.value++
+    if (activeChatId.value === chatId) scrollMessagesToBottom('auto')
   } catch (err: any) {
     error.value = err?.message ?? String(err)
   } finally {
@@ -287,6 +408,8 @@ async function handleSend() {
 
 watch(myUid, (uid) => {
   resetState()
+  contactQuery.value = ''
+  contactFilter.value = 'all'
   if (!uid) return
   void loadFollowings()
 }, { immediate: true })
@@ -296,7 +419,9 @@ watch(() => chatThreads.threads, (items) => {
 }, { immediate: true })
 
 watch(() => chatThreads.error, (message) => {
-  if (message) error.value = message
+  if (message) {
+    error.value = message
+  }
 })
 
 watch(conversations, (list) => {
@@ -318,6 +443,8 @@ watch(threadToListen, (chatId, prev) => {
   if (chatId === prev) return
   stopMessages()
   messages.value = []
+  readingHistory.value = false
+  newWhileReading.value = 0
   const uid = myUid.value
   loadingMessages.value = false
   if (!chatId || !uid) return
@@ -325,9 +452,15 @@ watch(threadToListen, (chatId, prev) => {
   loadingMessages.value = true
   chatThreads.clearThreadUnread(chatId, uid)
   messagesUnsub.value = listenToMessages(chatId, (items) => {
+    // Snapshot before updating the list; new messages must not interrupt reading older ones.
+    if (activeChatId.value !== chatId || myUid.value !== uid) return
+    const shouldFollow = loadingMessages.value || (!historyQuery.value.trim() && !readingHistory.value)
+    if (!shouldFollow) newWhileReading.value += countIncomingAfterTail(messages.value, items, uid)
+    else newWhileReading.value = 0
     messages.value = items
     loadingMessages.value = false
-    scrollMessagesToBottom('auto')
+    if (shouldFollow) scrollMessagesToBottom('auto')
+    else void nextTick(syncMessageScroll)
     void markThreadAsRead(chatId, uid).catch(() => {})
     chatThreads.clearThreadUnread(chatId, uid)
   }, (err) => {
@@ -363,9 +496,10 @@ onBeforeUnmount(() => {
       {{ error }}
     </div>
 
-    <div class="grid gap-5 lg:grid-cols-[minmax(0,290px)_minmax(0,1fr)]">
+    <div class="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-5 lg:grid-cols-[minmax(0,290px)_minmax(0,1fr)]">
       <!-- Contacts / Threads -->
-      <aside class="paper-card p-4">
+      <div v-if="isAuthed && activePartner" class="lg:hidden"><button type="button" aria-controls="conversation-list" :aria-expanded="mobileContactsOpen" class="btn btn-ghost min-h-11 w-full" @click="mobileContactsOpen = !mobileContactsOpen">{{ mobileContactsOpen ? '收合對話清單' : '切換對話 · ' + activePartner.displayName }}</button></div>
+      <aside id="conversation-list" class="paper-card min-w-0 p-4 lg:block" :class="{ hidden: isAuthed && activePartner && !mobileContactsOpen }">
         <div class="flex items-center justify-between px-1">
           <h2 class="text-[11px] font-semibold uppercase tracking-[0.18em] text-paper-pine">我的圈子</h2>
           <span v-if="loadingContacts" class="text-xs text-paper-subtle">載入中…</span>
@@ -382,15 +516,21 @@ onBeforeUnmount(() => {
           </router-link>
         </div>
 
-        <ul v-else-if="conversations.length" class="mt-3 space-y-1.5">
-          <li v-for="conversation in conversations" :key="conversation.chatId">
+        <div v-else-if="conversations.length" class="mt-3 space-y-3">
+          <div class="flex min-w-0 items-center gap-1"><input v-model="contactQuery" type="search" aria-label="搜尋對話" placeholder="搜尋好友或最近訊息" class="field min-w-0 min-h-11" @keydown.esc="contactQuery = ''" /><button v-if="contactQuery" class="btn btn-ghost min-h-11 shrink-0 px-2" @click="contactQuery = ''">清除</button></div>
+          <p v-if="contactQuery.trim()" role="status" class="text-xs text-paper-secondary">符合 {{ filteredConversations.length }} 則對話</p>
+          <div class="grid grid-cols-3 gap-1 rounded-xl bg-paper-muted p-1" aria-label="對話分類">
+          <button v-for="filter in [{ id: 'all', label: '全部', count: conversations.length }, { id: 'draft', label: '草稿', count: draftCount }, { id: 'unread', label: '未讀', count: unreadConversationCount }] as const" :key="filter.id" :aria-pressed="contactFilter === filter.id" type="button" class="min-h-11 rounded-lg text-xs font-semibold" :class="contactFilter === filter.id ? 'bg-paper-surface text-paper-pine shadow-sm' : 'text-paper-secondary'" @click="contactFilter=filter.id">{{ filter.label }} {{ filter.count }}</button>
+          </div><p v-if="!filteredConversations.length" role="status" class="text-xs text-paper-secondary">找不到符合的對話。</p>
+          <ul class="space-y-1.5">
+          <li v-for="conversation in filteredConversations" :key="conversation.chatId">
             <button
               type="button"
               class="flex min-h-[56px] w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left transition"
               :class="conversation.chatId === activeChatId
                 ? 'bg-paper-pine text-white'
                 : 'hover:bg-paper-muted'"
-              @click="selectConversation(conversation.partner.uid)"
+              :aria-pressed="conversation.chatId === activeChatId" @click="selectConversation(conversation.partner.uid)"
             >
               <span
                 class="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-full text-sm font-semibold"
@@ -419,6 +559,7 @@ onBeforeUnmount(() => {
                   </span>
                 </div>
                 <div class="flex items-center gap-2">
+                  <span v-if="hasDraft(conversation.chatId)" class="rounded-full bg-amber-100 px-2 py-0.5 text-xs font-semibold text-amber-900">草稿</span>
                   <p
                     class="flex-1 truncate text-xs"
                     :class="conversation.chatId === activeChatId ? 'text-white/80' : 'text-paper-secondary'"
@@ -435,7 +576,7 @@ onBeforeUnmount(() => {
               </div>
             </button>
           </li>
-        </ul>
+        </ul></div>
 
         <div v-else-if="followingsLoaded" class="mt-4 space-y-3 rounded-xl border border-paper-line bg-paper-soft p-4 text-sm text-paper-secondary">
           <p class="font-semibold text-paper-ink">尚未追蹤任何夥伴</p>
@@ -454,7 +595,7 @@ onBeforeUnmount(() => {
       </aside>
 
       <!-- Active Conversation Pane -->
-      <section class="paper-card flex min-h-[420px] flex-col overflow-hidden">
+      <section class="paper-card flex min-w-0 min-h-[420px] flex-col overflow-hidden">
         <div v-if="!isAuthed" class="flex flex-1 flex-col items-center justify-center gap-3 p-10 text-center">
           <p class="text-base font-semibold text-paper-ink">登入後即可建立私人訊息</p>
           <p class="max-w-sm text-sm text-paper-secondary">加入 FlowNest 社群，追蹤專注夥伴並開啟安靜的一對一對談。</p>
@@ -483,12 +624,34 @@ onBeforeUnmount(() => {
               <span v-else>{{ initialsFrom(activePartner) }}</span>
             </span>
             <div class="min-w-0">
-              <p class="truncate text-sm font-semibold text-paper-ink">{{ activePartner.displayName }}</p>
+              <h2 ref="chatHeadingRef" tabindex="-1" class="truncate text-sm font-semibold text-paper-ink">{{ activePartner.displayName }}</h2>
               <p class="text-xs text-paper-subtle">保持專注，也別忘了適時休息。</p>
             </div>
           </header>
 
-          <div ref="messageListRef" class="flex-1 space-y-3 overflow-y-auto bg-paper-soft/50 px-5 py-5">
+          <div class="border-b border-paper-line bg-paper-surface px-4 py-2 space-y-1">
+          <label class="sr-only" for="history-query">搜尋此對話已載入訊息</label>
+          <input id="history-query" v-model="historyQuery" class="field min-h-11" type="search" placeholder="搜尋此對話已載入訊息" @keydown.enter.prevent="jumpHistory(1)" @keydown.esc="historyQuery=''" />
+          <fieldset v-if="historyQuery.trim()" class="flex flex-wrap gap-1" aria-label="依傳送者篩選">
+            <legend class="sr-only">依傳送者篩選搜尋結果</legend>
+            <button v-for="option in ([['all','全部'],['mine','我傳的'],['partner','對方傳的']] as const)" :key="option[0]" type="button" :aria-pressed="historySender === option[0]" class="btn min-h-11 px-3 focus-visible:ring-2 focus-visible:ring-paper-pine focus-visible:ring-offset-2" :class="historySender === option[0] ? 'bg-paper-pine text-white' : 'btn-ghost'" @click="historySender = option[0]">{{ option[1] }}</button>
+          </fieldset>
+          <div v-if="historyQuery.trim()" class="flex flex-wrap items-center gap-2">
+            <label for="history-day" class="text-xs font-semibold text-paper-secondary">訊息日期</label>
+            <select id="history-day" v-model="historyDay" class="field min-h-11 min-w-0 flex-1 focus-visible:ring-2 focus-visible:ring-paper-pine">
+              <option value="">全部日期（已載入）</option>
+              <option v-for="day in historyDays" :key="day" :value="day">{{ day }}</option>
+            </select>
+          </div>
+          <div v-if="historyQuery.trim()" class="flex flex-wrap items-center justify-between gap-1"><p role="status" class="text-xs text-paper-secondary">{{ historyMatches.length ? (historyIndex + 1) + ' / ' + historyMatches.length + ' 則符合' : '找不到符合的訊息' }}</p><div class="flex gap-1"><button class="btn btn-ghost min-h-11 px-2" :disabled="historyMatches.length<2" @click="jumpHistory(-1)">上一則</button><button class="btn btn-ghost min-h-11 px-2" :disabled="historyMatches.length<2" @click="jumpHistory(1)">下一則</button></div></div>
+          <div v-if="historyQuery.trim() && selectedHistoryMessage?.text?.trim()" class="flex min-w-0 flex-wrap items-center justify-between gap-2 rounded-lg border border-paper-mist-line bg-paper-mist/70 px-3 py-2">
+            <div class="min-w-0 flex-1"><p class="text-xs font-semibold text-paper-pine">目前選取的訊息</p><p class="line-clamp-2 break-words text-sm text-paper-secondary">{{ selectedHistoryMessage.text }}</p></div>
+            <button type="button" class="btn btn-ghost min-h-11 shrink-0 px-3 focus-visible:ring-2 focus-visible:ring-paper-pine focus-visible:ring-offset-2" :disabled="sending" @click="quoteHistoryMessage">引用到草稿</button>
+            <p class="basis-full text-xs text-paper-secondary">只加入文字，不會直接傳送。</p>
+          </div>
+          </div>
+          <div class="relative min-w-0 flex-1">
+          <div ref="messageListRef" tabindex="0" aria-label="聊天訊息，向上捲動以閱讀較早的訊息" class="min-h-[180px] max-h-[min(55vh,30rem)] space-y-3 overflow-y-auto overscroll-contain bg-paper-soft/50 px-4 py-5" @scroll.passive="syncMessageScroll">
             <div v-if="loadingMessages" class="grid min-h-[180px] place-content-center text-sm text-paper-subtle">
               載入訊息中…
             </div>
@@ -499,12 +662,13 @@ onBeforeUnmount(() => {
 
             <ul v-else class="space-y-3">
               <li
-                v-for="message in messages"
-                :key="message.id"
-                class="flex"
-                :class="message.senderId === myUid ? 'justify-end' : 'justify-start'"
+                v-for="(message,index) in messages"
+                :key="message.id" :data-message-index="index"
+                class="space-y-2 rounded-xl" :class="{ 'ring-2 ring-paper-pine ring-offset-2': historyMatches[historyIndex] === index }"
               >
-                <div class="max-w-[78%] space-y-1">
+                <div v-if="messageDayLabels[index]" data-chat-day class="flex items-center gap-3 py-1 text-xs font-semibold text-paper-secondary"><span class="h-px flex-1 bg-paper-line" aria-hidden="true"></span><span class="rounded-full border border-paper-mist-line bg-paper-mist px-3 py-1">{{ messageDayLabels[index] }}</span><span class="h-px flex-1 bg-paper-line" aria-hidden="true"></span></div>
+                <div class="flex" :class="message.senderId === myUid ? 'justify-end' : 'justify-start'">
+                <div class="max-w-[78%] min-w-0 space-y-1">
                   <div class="space-y-2">
                     <div
                       v-if="message.text"
@@ -521,34 +685,40 @@ onBeforeUnmount(() => {
                       :variant="message.senderId === myUid ? 'outgoing' : 'incoming'"
                     />
                   </div>
-                  <p
-                    class="text-[11px] text-paper-subtle tabular-nums"
-                    :class="message.senderId === myUid ? 'text-right' : 'text-left'"
-                  >
-                    {{ formatMessageTime(message.timestamp) }}
-                  </p>
+                  <div class="flex flex-wrap items-center gap-2" :class="message.senderId === myUid ? 'justify-end' : 'justify-start'">
+                    <p class="text-[11px] text-paper-subtle tabular-nums">{{ formatMessageTime(message.timestamp) }}</p>
+                    <button v-if="message.text?.trim()" type="button" class="inline-flex min-h-11 items-center gap-1 rounded-full px-3 text-xs font-medium text-paper-pine hover:bg-paper-mist focus-visible:ring-2 focus-visible:ring-paper-pine" :disabled="sending" :aria-label="'引用第 ' + (index + 1) + ' 則訊息到草稿'" @click="quoteMessage(message)">
+                      <svg aria-hidden="true" class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 9 4 14l5 5M4 14h11a5 5 0 0 0 5-5V5"/></svg>引用
+                    </button>
+                  </div>
                 </div>
-              </li>
+              </div></li>
             </ul>
           </div>
 
+          <div v-if="readingHistory || newWhileReading" class="pointer-events-none absolute inset-x-0 bottom-3 flex justify-center px-2"><button type="button" class="pointer-events-auto btn btn-ghost min-h-11 shadow-paper flex-wrap" @click="historyQuery = ''; newWhileReading = 0; scrollMessagesToBottom('auto')">回到最新訊息<span v-if="newWhileReading" aria-live="polite" class="rounded-full bg-paper-pine px-2 py-1 text-xs text-white">{{ newWhileReading > 99 ? '99+' : newWhileReading }} 則新訊息</span></button></div>
+          </div>
           <footer class="border-t border-paper-line bg-paper-surface px-4 py-3.5 sm:px-5">
-            <form class="flex items-end gap-2.5" @submit.prevent="handleSend">
+            <div class="mb-2 flex flex-wrap items-center justify-between gap-2">
+              <button type="button" class="btn btn-ghost min-h-11 px-3" :aria-pressed="longComposer" @click="toggleComposerMode">{{ longComposer ? '收合長文編輯' : '展開長文編輯' }}</button>
+              <span class="text-xs tabular-nums text-paper-secondary">{{ messageDraft.length }} 字元</span>
+            </div>
+            <form class="flex min-w-0 items-end gap-2.5" @submit.prevent="handleSend">
               <textarea
-                v-model="messageDraft"
-                rows="2"
+                ref="composerRef" v-model="messageDraft"
+                :rows="longComposer ? 6 : 2"
                 placeholder="輸入訊息…"
-                class="field h-16 flex-1 resize-none py-2.5"
-                @keydown.enter.exact.prevent="handleSend"
+                aria-label="撰寫私人訊息" class="field min-w-0 flex-1 resize-none py-2.5" :class="longComposer ? 'h-40' : 'h-16'"
+                @keydown.enter="handleComposerEnter"
               />
               <button
                 type="submit"
-                class="inline-flex min-h-[42px] shrink-0 items-center justify-center rounded-full bg-paper-pine px-5 py-2 text-sm font-semibold text-white transition hover:bg-paper-pine-hover disabled:cursor-not-allowed disabled:opacity-50"
+                class="inline-flex min-h-11 shrink-0 items-center justify-center rounded-full bg-paper-pine px-5 py-2 text-sm font-semibold text-white transition hover:bg-paper-pine-hover disabled:cursor-not-allowed disabled:opacity-50"
                 :disabled="sending || !messageDraft.trim()"
               >
                 {{ sending ? '傳送中…' : '發送' }}
               </button>
-            </form>
+            </form><p class="mt-2 text-xs text-paper-secondary">換對話保留草稿 · {{ longComposer ? 'Enter 換行 · Ctrl/⌘ + Enter 發送' : 'Enter 發送 · Shift + Enter 換行' }}</p>
           </footer>
         </template>
       </section>
